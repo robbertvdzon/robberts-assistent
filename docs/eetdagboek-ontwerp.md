@@ -1,5 +1,13 @@
 # Eetdagboek met foto's — ontwerp
 
+Aanvulling 29 november 2026: het dagboek heeft bovenin een **Garmin synchroniseren**-knop.
+Die haalt direct de laatste zeven dagen uit Health Connect op, zonder de kwartiergrens van de
+automatische sync. Tijdens het synchroniseren is de knop geblokkeerd en toont hij voortgang;
+na afloop wordt de getoonde dag ververst en verschijnt een resultaatmelding. Ontbreekt
+leestoestemming, dan kan de gebruiker die via dezelfde knop geven. Zonder Health Connect
+(bijvoorbeeld web) verschijnt de knop niet. Het gaat om Garmin-gegevens die al in Health Connect
+staan; de knop kan het horloge of Garmin Connect niet zelf laten synchroniseren.
+
 Aanvulling 26 november 2026: vandaag blijft zichtbaar in het weekoverzicht, maar telt niet mee
 in gemiddelden voor eten, verbruik, eiwit, vezels en groente, of in de percentages voor
 onderbouwing en ongewijzigd bevestigen. Alleen afgeronde dagen tellen mee; een historische week

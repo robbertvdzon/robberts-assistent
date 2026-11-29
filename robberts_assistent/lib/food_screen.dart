@@ -80,6 +80,7 @@ class _FoodScreenState extends State<FoodScreen> {
   NapDay _naps = const NapDay();
   ActivityDay? _activity;
   HealthSyncStatus? _health;
+  bool _syncingHealth = false;
   String? _error;
   bool _loading = true;
   Timer? _poll;
@@ -106,12 +107,44 @@ class _FoodScreenState extends State<FoodScreen> {
   /// Haalt de laatste Garmin-dagen op de telefoon op en toont ze zodra ze bij de backend staan.
   /// Loopt los van het laden van het scherm: het eetdagboek wacht er niet op.
   Future<void> _syncHealth(
-    Future<HealthSyncStatus> Function(ApiClient api) run,
-  ) async {
-    final status = await run(widget.api);
-    if (!mounted) return;
-    setState(() => _health = status);
-    if (status == HealthSyncStatus.synced) _load(silent: true);
+    Future<HealthSyncStatus> Function(ApiClient api) run, {
+    bool manual = false,
+  }) async {
+    if (_syncingHealth) return;
+    setState(() => _syncingHealth = true);
+    var status = HealthSyncStatus.failed;
+    try {
+      status = await run(widget.api);
+      if (!mounted) return;
+      if (manual && status == HealthSyncStatus.needsPermission) {
+        status = await widget.healthAccess(widget.api);
+      }
+      if (!mounted) return;
+      setState(() => _health = status);
+      if (status == HealthSyncStatus.synced) await _load(silent: true);
+    } catch (_) {
+      status = HealthSyncStatus.failed;
+      if (mounted) setState(() => _health = status);
+    } finally {
+      if (mounted) {
+        setState(() => _syncingHealth = false);
+        if (manual) {
+          final message = switch (status) {
+            HealthSyncStatus.synced =>
+              'Garmin-gegevens gesynchroniseerd (laatste 7 dagen).',
+            HealthSyncStatus.needsPermission =>
+              'Geef leestoestemming in Health Connect om Garmin-gegevens op te halen.',
+            HealthSyncStatus.unsupported =>
+              'Garmin synchroniseren kan alleen op een Android-telefoon met Health Connect.',
+            HealthSyncStatus.failed =>
+              'Garmin synchroniseren is mislukt. Probeer het opnieuw.',
+          };
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
+        }
+      }
+    }
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -271,6 +304,22 @@ class _FoodScreenState extends State<FoodScreen> {
       appBar: AppBar(
         title: const Text('Dagboek'),
         actions: [
+          if (_health != HealthSyncStatus.unsupported)
+            IconButton(
+              tooltip: _syncingHealth
+                  ? 'Garmin synchroniseren…'
+                  : 'Garmin synchroniseren',
+              onPressed: _syncingHealth
+                  ? null
+                  : () => _syncHealth(widget.healthSync, manual: true),
+              icon: _syncingHealth
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync),
+            ),
           PopupMenuButton<String>(
             tooltip: 'Meer',
             onSelected: (choice) => Navigator.of(context).push(

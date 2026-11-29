@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -156,6 +157,121 @@ Future<void> _pump(WidgetTester tester, Widget screen) async {
 }
 
 void main() {
+  testWidgets(
+    'handmatige Garmin-sync ververst de dag en blokkeert dubbel starten',
+    (tester) async {
+      final api = _FakeApiClient();
+      final sync = Completer<HealthSyncStatus>();
+      var calls = 0;
+      await _pump(
+        tester,
+        FoodScreen(
+          api: api,
+          healthSync: (_) async {
+            calls++;
+            return calls == 1 ? HealthSyncStatus.synced : sync.future;
+          },
+        ),
+      );
+      await tester.tap(find.byTooltip('Garmin synchroniseren'));
+      await tester.pump();
+      final button = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == 'Garmin synchroniseren…',
+        ),
+      );
+      expect(button.onPressed, isNull);
+      expect(calls, 2);
+      api.activity = const ActivityDay(totalKcal: 2400, steps: 12345);
+      sync.complete(HealthSyncStatus.synced);
+      await tester.pumpAndSettle();
+      expect(find.text('2400'), findsOneWidget);
+      expect(
+        find.text('Garmin-gegevens gesynchroniseerd (laatste 7 dagen).'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (w) => w is IconButton && w.tooltip == 'Garmin synchroniseren',
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets('sync-knop vraagt ontbrekende leestoestemming op verzoek', (
+    tester,
+  ) async {
+    var asked = 0;
+    await _pump(
+      tester,
+      FoodScreen(
+        api: _FakeApiClient(),
+        healthSync: (_) async => HealthSyncStatus.needsPermission,
+        healthAccess: (_) async {
+          asked++;
+          return HealthSyncStatus.synced;
+        },
+      ),
+    );
+    expect(asked, 0);
+    await tester.tap(find.byTooltip('Garmin synchroniseren'));
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(
+      find.text('Garmin-gegevens gesynchroniseerd (laatste 7 dagen).'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('mislukte sync meldt fout en maakt opnieuw proberen mogelijk', (
+    tester,
+  ) async {
+    var calls = 0;
+    await _pump(
+      tester,
+      FoodScreen(
+        api: _FakeApiClient(),
+        healthSync: (_) async {
+          if (++calls == 1) return HealthSyncStatus.synced;
+          throw Exception('verbinding weg');
+        },
+      ),
+    );
+    await tester.tap(find.byTooltip('Garmin synchroniseren'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Garmin synchroniseren is mislukt. Probeer het opnieuw.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (w) => w is IconButton && w.tooltip == 'Garmin synchroniseren',
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('zonder Health Connect staat er geen Garmin-sync-knop', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FoodScreen(
+        api: _FakeApiClient(),
+        healthSync: (_) async => HealthSyncStatus.unsupported,
+      ),
+    );
+    expect(find.byTooltip('Garmin synchroniseren'), findsNothing);
+  });
   testWidgets('bestaande maaltijd opent foto schermvullend met zoom en terug', (
     tester,
   ) async {
