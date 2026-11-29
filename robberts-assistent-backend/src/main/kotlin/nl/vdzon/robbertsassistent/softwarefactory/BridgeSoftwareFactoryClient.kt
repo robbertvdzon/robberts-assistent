@@ -13,7 +13,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Echte bridge naar de software-factory-dashboard-backend — cluster-intern bereikbaar (beide
+ * Echte bridge naar de software-factory-backend — cluster-intern bereikbaar (beide
  * draaien op dezelfde OpenShift-cluster), dus geen publieke hostname nodig. Logt zelf in: ververst
  * het Google-refresh-token naar een ID-token (zelfde OAuth-client als de app-login,
  * `googleClientId`/`AppSecrets.googleClientId`), wisselt dat in voor een factory-sessie-token
@@ -121,7 +121,8 @@ class BridgeSoftwareFactoryClient(
 
     internal companion object {
         // Cluster-interne service (namespace software-factory) — geen publieke hostname nodig.
-        private const val BASE_URL = "http://softwarefactory-dashboard-backend.software-factory"
+        // Sinds de verhuizing van de factory naar OpenShift heet de service software-factory-backend.
+        internal const val BASE_URL = "http://software-factory-backend.software-factory"
         private const val GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
         /**

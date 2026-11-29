@@ -101,6 +101,41 @@ class SystemStatusSectionProviderTest {
         chatClient = ChatClient.builder(chatModel).build(),
     )
 
+    private fun offlineMower() = errorMower().copy(activity = "PARKED_IN_CS", state = "RESTRICTED", errorCode = 0, connected = false)
+
+    @Test
+    fun `een niet verbonden maaier is in de winter normaal`() {
+        val provider = provider(automowerClient = FixedAutomowerClient(offlineMower()))
+        provider.today = { java.time.LocalDate.of(2026, 11, 29) }
+
+        val item = provider.section().items.first { it.heading == "Robotmaaier" }
+
+        assertEquals(BriefingStatus.GOED, item.status)
+        assertTrue(item.text.contains("Winterstalling"))
+    }
+
+    @Test
+    fun `een niet verbonden maaier vraagt in het maaiseizoen wel aandacht`() {
+        val provider = provider(automowerClient = FixedAutomowerClient(offlineMower()))
+        provider.today = { java.time.LocalDate.of(2026, 6, 15) }
+
+        val item = provider.section().items.first { it.heading == "Robotmaaier" }
+
+        assertEquals(BriefingStatus.LET_OP, item.status)
+        assertTrue(!item.text.contains("Winterstalling"))
+    }
+
+    @Test
+    fun `een maaierfout blijft ook in de winter een fout`() {
+        val provider = provider(automowerClient = FixedAutomowerClient(errorMower().copy(connected = false)))
+        provider.today = { java.time.LocalDate.of(2026, 12, 1) }
+
+        val item = provider.section().items.first { it.heading == "Robotmaaier" }
+
+        assertEquals(BriefingStatus.NIET, item.status)
+        assertTrue(!item.text.contains("Winterstalling"))
+    }
+
     @Test
     fun `section geeft de rapporttekst na de AANDACHT-regel terug`() {
         val reply = "AANDACHT: geen\nAlles is in orde."

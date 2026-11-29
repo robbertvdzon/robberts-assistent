@@ -1,10 +1,14 @@
 package nl.vdzon.robbertsassistent.briefing
 
 import nl.vdzon.robbertsassistent.automower.AutomowerClient
+import nl.vdzon.robbertsassistent.automower.MowerStatus
 import nl.vdzon.robbertsassistent.automower.activityDescription
 import nl.vdzon.robbertsassistent.automower.stateDescription
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.Month
+import java.time.ZoneId
 import nl.vdzon.robbertsassistent.openshift.ClusterHealthResult
 import nl.vdzon.robbertsassistent.openshift.NodeMetrics
 import nl.vdzon.robbertsassistent.openshift.OpenShiftClient
@@ -46,6 +50,9 @@ class SystemStatusSectionProvider(
 ) : BriefingSectionProvider {
 
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    /** Vandaag volgens de Nederlandse kalender; in tests te vervangen. */
+    internal var today: () -> LocalDate = { LocalDate.now(ZoneId.of("Europe/Amsterdam")) }
 
     override val order = 40
 
@@ -162,13 +169,19 @@ class SystemStatusSectionProvider(
         val result = automowerClient.status()
         result.error?.let { return CheckData("Robotmaaier", "kon status niet ophalen ($it).", BriefingStatus.NIET) }
         if (result.mowers.isEmpty()) return CheckData("Robotmaaier", "geen maaier gevonden op het account.", BriefingStatus.LET_OP)
+        // Van november t/m maart staat de maaier uit in de winterstalling: dan is "niet verbonden"
+        // zonder fout de normale toestand en geen reden voor een melding.
+        val winterStorage = today().month in WINTER_MONTHS
+        fun hasError(mower: MowerStatus) =
+            mower.state in MOWER_ERROR_STATES || mower.errorCode != 0
         val text = result.mowers.joinToString("\n") { mower ->
-            "Robotmaaier ${mower.name}: activiteit=${activityDescription(mower.activity)}, " +
+            val line = "Robotmaaier ${mower.name}: activiteit=${activityDescription(mower.activity)}, " +
                 "status=${stateDescription(mower.state)}, errorCode=${mower.errorCode}, verbonden=${mower.connected}."
+            if (winterStorage && !mower.connected && !hasError(mower)) "$line $WINTER_NOTE" else line
         }
         val status = when {
-            result.mowers.any { it.state in MOWER_ERROR_STATES || it.errorCode != 0 } -> BriefingStatus.NIET
-            result.mowers.any { !it.connected } -> BriefingStatus.LET_OP
+            result.mowers.any { hasError(it) } -> BriefingStatus.NIET
+            result.mowers.any { !it.connected } && !winterStorage -> BriefingStatus.LET_OP
             else -> BriefingStatus.GOED
         }
         return CheckData("Robotmaaier", text, status)
@@ -214,6 +227,8 @@ class SystemStatusSectionProvider(
         private val BACKUP_STALE_AFTER = Duration.ofHours(48)
         private const val NEARLY_FULL_PERCENT = 90.0
         private val MOWER_ERROR_STATES = setOf("ERROR", "FATAL_ERROR", "ERROR_AT_POWER_UP")
+        private val WINTER_MONTHS = setOf(Month.NOVEMBER, Month.DECEMBER, Month.JANUARY, Month.FEBRUARY, Month.MARCH)
+        internal const val WINTER_NOTE = "Winterstalling (november t/m maart): de maaier staat uit, dat is normaal en vraagt geen aandacht."
         private const val FALLBACK_TEXT = "Kon het systeemstatusrapport niet ophalen."
 
         private val ATTENTION_LINE = Regex("(?i)^AANDACHT:\\s*(.*)$")
