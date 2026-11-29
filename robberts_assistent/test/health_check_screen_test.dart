@@ -18,16 +18,9 @@ class _FakeApiClient extends ApiClient {
   Completer<BriefingData>? refreshCompleter;
 
   OpenShiftUpdate update = const OpenShiftUpdate();
-  String? startedVersion;
 
   @override
   Future<OpenShiftUpdate> getOpenShiftUpdate() async => update;
-
-  @override
-  Future<OpenShiftUpdate> startOpenShiftUpdate(String version) async {
-    startedVersion = version;
-    return OpenShiftUpdate(updating: true, targetVersion: version);
-  }
 
   @override
   Future<BriefingData> getHealthCheck() async =>
@@ -196,7 +189,7 @@ void main() {
     ),
   ];
 
-  testWidgets('een klaarstaande update is na bevestigen te starten', (
+  testWidgets('toont een klaarstaande update zonder knop om te starten', (
     tester,
   ) async {
     final api = _FakeApiClient()
@@ -209,36 +202,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Update beschikbaar: 4.22.10'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('openshift-update')));
-    await tester.pumpAndSettle();
-    expect(api.startedVersion, isNull);
-
-    await tester.tap(find.text('Ja, updaten'));
-    await tester.pumpAndSettle();
-
-    expect(api.startedVersion, '4.22.10');
-    expect(find.text('Update naar 4.22.10 is bezig'), findsOneWidget);
-    expect(find.byKey(const ValueKey('openshift-update')), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
   });
 
-  testWidgets('annuleren start geen update', (tester) async {
+  testWidgets('toont een lopende update met voortgang', (tester) async {
     final api = _FakeApiClient()
       ..sections = openShiftSection
-      ..update = const OpenShiftUpdate(availableVersions: ['4.22.10']);
+      ..update = const OpenShiftUpdate(
+        updating: true,
+        targetVersion: '4.22.10',
+        progressMessage: '120 van 900 klaar',
+      );
     await tester.pumpWidget(_wrap(api));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('openshift-update')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Annuleren'));
-    await tester.pumpAndSettle();
-    expect(api.startedVersion, isNull);
-  });
-
-  testWidgets('zonder klaarstaande update is er geen knop', (tester) async {
-    final none = _FakeApiClient()..sections = openShiftSection;
-    await tester.pumpWidget(_wrap(none));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('openshift-update')), findsNothing);
+    expect(find.text('Update naar 4.22.10 is bezig'), findsOneWidget);
+    expect(find.text('120 van 900 klaar'), findsOneWidget);
   });
 }

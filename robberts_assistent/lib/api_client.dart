@@ -731,12 +731,6 @@ class ApiClient {
   Future<OpenShiftUpdate> getOpenShiftUpdate() async =>
       OpenShiftUpdate.fromJson(await getJson('/api/v1/openshift/update'));
 
-  /// Start de update naar [version]; de cluster voert die daarna zelf uit.
-  Future<OpenShiftUpdate> startOpenShiftUpdate(String version) async =>
-      OpenShiftUpdate.fromJson(
-        await postJson('/api/v1/openshift/update', {'version': version}),
-      );
-
   /// Verbetering in gewone woorden; de AI rekent het eetmoment opnieuw door.
   Future<Meal> correctMeal(String id, String text) async => Meal.fromJson(
     await postJson('/api/v1/meals/$id/correct', {'text': text}),

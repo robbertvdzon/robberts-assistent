@@ -63,12 +63,4 @@ class ClusterUpdateStatusTest {
         assertEquals("Admin-ack nodig", status.blockedReason)
         assertTrue(status.availableVersions.isEmpty())
     }
-
-    @Test
-    fun `de stub biedt geen update aan en start er ook geen`() {
-        val stub = StubOpenShiftClient()
-
-        assertTrue(stub.updateStatus().availableVersions.isEmpty())
-        assertTrue(stub.startUpdate("4.22.0").error != null)
-    }
 }

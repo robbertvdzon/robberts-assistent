@@ -152,7 +152,7 @@ class SystemStatusSectionProvider(
         if (health == null) return CheckData("OpenShift", "kon status niet ophalen.", BriefingStatus.NIET)
         health.error?.let { return CheckData("OpenShift", "kon status niet ophalen ($it).", BriefingStatus.NIET) }
         val degraded = health.degradedOperators.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "geen"
-        // Nieuwste eerst: dat is de versie waar de updateknop in de app naartoe gaat.
+        // Nieuwste eerst: die versie noemt de melding.
         val versions = health.availableUpdateVersions.sortedWith(VERSION_ORDER.reversed())
         val updates = when {
             !health.updateAvailable -> "geen"

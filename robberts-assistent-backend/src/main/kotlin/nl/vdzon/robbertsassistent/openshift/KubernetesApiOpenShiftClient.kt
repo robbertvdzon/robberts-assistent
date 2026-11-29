@@ -49,25 +49,6 @@ class KubernetesApiOpenShiftClient(
         runCatching { parseUpdateStatus(get(CLUSTER_VERSION_PATH)) }
             .getOrElse { ClusterUpdateStatus(error = it.message ?: "Onbekende fout") }
 
-    override fun startUpdate(version: String): ClusterUpdateStatus =
-        runCatching {
-            val current = parseUpdateStatus(get(CLUSTER_VERSION_PATH))
-            if (current.updating) return current.copy(error = "Er loopt al een update naar ${current.targetVersion}.")
-            if (version !in current.availableVersions) {
-                return current.copy(error = "Versie $version staat niet bij de beschikbare updates.")
-            }
-            // Zelfde opdracht als `oc adm upgrade --to`: versie plus het bijbehorende image uit de
-            // lijst van de cluster zelf. De overige velden gaan expliciet leeg, zodat er niets van
-            // een eerdere (handmatige) update blijft staan.
-            val image = get(CLUSTER_VERSION_PATH).path("status").path("availableUpdates")
-                .firstOrNull { it.path("version").asText() == version }?.path("image")?.asText(null)
-            val desiredUpdate = mapOf("version" to version, "image" to image, "architecture" to null, "force" to false)
-            val body = objectMapper.writeValueAsString(mapOf("spec" to mapOf("desiredUpdate" to desiredUpdate)))
-            parseUpdateStatus(send(CLUSTER_VERSION_PATH, "PATCH", body, "application/merge-patch+json"))
-                // De cluster heeft de opdracht aangenomen; de voortgang volgt bij de volgende keer lezen.
-                .let { if (it.updating) it else it.copy(updating = true, targetVersion = version, progressMessage = "Update naar $version is gestart.") }
-        }.getOrElse { ClusterUpdateStatus(error = it.message ?: "Onbekende fout") }
-
     /**
      * Best-effort: dit endpoint (`node-metrics`, apart van de Kubernetes-API zelf) kan nog niet
      * bestaan of tijdelijk onbereikbaar zijn — een mislukking hier mag [clusterHealth] nooit laten
@@ -84,17 +65,15 @@ class KubernetesApiOpenShiftClient(
         parseNodeMetrics(objectMapper.readTree(response.body()))
     }.getOrNull()
 
-    private fun get(path: String): JsonNode = send(path, "GET", null, null)
-
-    private fun send(path: String, method: String, body: String?, contentType: String?): JsonNode {
+    private fun get(path: String): JsonNode {
         val token = Files.readString(tokenFile).trim()
-        val builder = HttpRequest.newBuilder(URI.create("$apiServerUrl$path"))
+        val request = HttpRequest.newBuilder(URI.create("$apiServerUrl$path"))
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
             .timeout(Duration.ofSeconds(10))
-        contentType?.let { builder.header("Content-Type", it) }
-        val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
-        val response = httpClient.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofString())
+            .GET()
+            .build()
+        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() !in 200..299) {
             error("Kubernetes-API gaf HTTP ${response.statusCode()} terug voor $path.")
         }

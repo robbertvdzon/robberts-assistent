@@ -148,14 +148,8 @@ private fun usageText(unit: String, used: Number?, total: Number?, usedPercent: 
 interface OpenShiftClient {
     fun clusterHealth(): ClusterHealthResult
 
-    /** Welke platform-updates klaarstaan en of er nu een update loopt. */
-    fun updateStatus(): ClusterUpdateStatus = ClusterUpdateStatus(error = "Updaten is op deze omgeving niet beschikbaar.")
-
-    /**
-     * Start de update naar [version]. Alleen een versie die de cluster zelf als beschikbare update
-     * aanbiedt wordt geaccepteerd; de cluster voert de update daarna zelfstandig uit.
-     */
-    fun startUpdate(version: String): ClusterUpdateStatus = updateStatus()
+    /** Welke platform-updates klaarstaan en of er nu een update loopt. Alleen lezen: updaten doet Robbert zelf. */
+    fun updateStatus(): ClusterUpdateStatus = ClusterUpdateStatus()
 }
 
 /**
