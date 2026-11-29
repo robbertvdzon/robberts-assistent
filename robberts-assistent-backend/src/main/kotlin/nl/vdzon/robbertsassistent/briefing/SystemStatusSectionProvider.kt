@@ -12,6 +12,7 @@ import java.time.ZoneId
 import nl.vdzon.robbertsassistent.openshift.ClusterHealthResult
 import nl.vdzon.robbertsassistent.openshift.NodeMetrics
 import nl.vdzon.robbertsassistent.openshift.OpenShiftClient
+import nl.vdzon.robbertsassistent.openshift.VERSION_ORDER
 import nl.vdzon.robbertsassistent.openshift.describe
 import nl.vdzon.robbertsassistent.softwarefactory.SoftwareFactoryClient
 import nl.vdzon.robbertsassistent.zonneplan.SolarService
@@ -151,7 +152,13 @@ class SystemStatusSectionProvider(
         if (health == null) return CheckData("OpenShift", "kon status niet ophalen.", BriefingStatus.NIET)
         health.error?.let { return CheckData("OpenShift", "kon status niet ophalen ($it).", BriefingStatus.NIET) }
         val degraded = health.degradedOperators.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "geen"
-        val updates = if (health.updateAvailable) health.availableUpdateVersions.joinToString(" of ") else "geen"
+        // Nieuwste eerst: dat is de versie waar de updateknop in de app naartoe gaat.
+        val versions = health.availableUpdateVersions.sortedWith(VERSION_ORDER.reversed())
+        val updates = when {
+            !health.updateAvailable -> "geen"
+            versions.size > 1 -> "${versions.first()} (nieuwste van ${versions.size} beschikbare versies)"
+            else -> versions.firstOrNull() ?: "ja, versie onbekend"
+        }
         val metrics = health.nodeMetrics?.let { ", ${it.describe()}" }.orEmpty()
         return CheckData(
             "OpenShift",

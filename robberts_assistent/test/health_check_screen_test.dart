@@ -17,6 +17,18 @@ class _FakeApiClient extends ApiClient {
   // zelf kunnen bepalen wanneer de refresh 'klaar' is, zodat de laad-state observeerbaar is.
   Completer<BriefingData>? refreshCompleter;
 
+  OpenShiftUpdate update = const OpenShiftUpdate();
+  String? startedVersion;
+
+  @override
+  Future<OpenShiftUpdate> getOpenShiftUpdate() async => update;
+
+  @override
+  Future<OpenShiftUpdate> startOpenShiftUpdate(String version) async {
+    startedVersion = version;
+    return OpenShiftUpdate(updating: true, targetVersion: version);
+  }
+
   @override
   Future<BriefingData> getHealthCheck() async =>
       BriefingData(sections: sections, updatedAt: updatedAt);
@@ -174,4 +186,59 @@ void main() {
       expect(find.textContaining('kapot'), findsOneWidget);
     },
   );
+
+  const openShiftSection = [
+    BriefingSection(
+      key: 'system-status',
+      title: 'Systeemstatus',
+      text: '',
+      items: [BriefingItem(text: 'gezond=true.', heading: 'OpenShift')],
+    ),
+  ];
+
+  testWidgets('een klaarstaande update is na bevestigen te starten', (
+    tester,
+  ) async {
+    final api = _FakeApiClient()
+      ..sections = openShiftSection
+      ..update = const OpenShiftUpdate(
+        currentVersion: '4.21.0',
+        availableVersions: ['4.22.10', '4.22.9'],
+      );
+    await tester.pumpWidget(_wrap(api));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update beschikbaar: 4.22.10'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('openshift-update')));
+    await tester.pumpAndSettle();
+    expect(api.startedVersion, isNull);
+
+    await tester.tap(find.text('Ja, updaten'));
+    await tester.pumpAndSettle();
+
+    expect(api.startedVersion, '4.22.10');
+    expect(find.text('Update naar 4.22.10 is bezig'), findsOneWidget);
+    expect(find.byKey(const ValueKey('openshift-update')), findsNothing);
+  });
+
+  testWidgets('annuleren start geen update', (tester) async {
+    final api = _FakeApiClient()
+      ..sections = openShiftSection
+      ..update = const OpenShiftUpdate(availableVersions: ['4.22.10']);
+    await tester.pumpWidget(_wrap(api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('openshift-update')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annuleren'));
+    await tester.pumpAndSettle();
+    expect(api.startedVersion, isNull);
+  });
+
+  testWidgets('zonder klaarstaande update is er geen knop', (tester) async {
+    final none = _FakeApiClient()..sections = openShiftSection;
+    await tester.pumpWidget(_wrap(none));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('openshift-update')), findsNothing);
+  });
 }

@@ -31,11 +31,113 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
   /// De grafiek van de zonnepanelen komt los binnen; zonder blijft de kaart gewoon tekst.
   SolarOverview? _solar;
 
+  /// Updates van de cluster komen ook los binnen; zonder ontbreekt alleen de updateknop.
+  OpenShiftUpdate? _update;
+  bool _startingUpdate = false;
+
   @override
   void initState() {
     super.initState();
     _load();
     _loadSolar();
+    _loadUpdate();
+  }
+
+  Future<void> _loadUpdate() async {
+    try {
+      final update = await widget.api.getOpenShiftUpdate();
+      if (mounted) setState(() => _update = update);
+    } catch (_) {
+      // De statusregels staan er al; alleen de updateknop ontbreekt dan.
+    }
+  }
+
+  Future<void> _startUpdate(String version) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('OpenShift updaten naar $version?'),
+        content: const Text(
+          'De cluster voert de update zelf uit en herstart daarbij. Alle apps, '
+          'ook deze, zijn dan een tijd niet bereikbaar. Een gestarte update kun '
+          'je hier niet afbreken.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Annuleren'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Ja, updaten'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _startingUpdate = true);
+    String? failure;
+    try {
+      final result = await widget.api.startOpenShiftUpdate(version);
+      failure = result.error;
+      if (mounted) setState(() => _update = result);
+    } catch (e) {
+      failure = e.toString();
+    }
+    if (!mounted) return;
+    setState(() => _startingUpdate = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failure == null
+              ? 'Update naar $version is gestart.'
+              : 'Update starten mislukt: $failure',
+        ),
+      ),
+    );
+  }
+
+  /// Onder de OpenShift-kaart: een lopende update, of de knop om de nieuwste te starten.
+  List<Widget> _updateWidgets(OpenShiftUpdate update) {
+    final theme = Theme.of(context);
+    if (update.updating) {
+      return [
+        const SizedBox(height: 12),
+        Text(
+          'Update naar ${update.targetVersion ?? 'nieuwe versie'} is bezig',
+          style: theme.textTheme.titleSmall,
+        ),
+        if (update.progressMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SelectableText(update.progressMessage!),
+          ),
+      ];
+    }
+    if (update.availableVersions.isEmpty) return const [];
+    final newest = update.availableVersions.first;
+    return [
+      const SizedBox(height: 12),
+      Text('Update beschikbaar: $newest', style: theme.textTheme.titleSmall),
+      if (update.blockedReason != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: SelectableText(
+            'De cluster meldt een belemmering: ${update.blockedReason}',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          key: const ValueKey('openshift-update'),
+          onPressed: _startingUpdate ? null : () => _startUpdate(newest),
+          icon: const Icon(Icons.system_update_alt),
+          label: Text(_startingUpdate ? 'Bezig…' : 'Updaten naar $newest'),
+        ),
+      ),
+    ];
   }
 
   Future<void> _loadSolar() async {
@@ -62,6 +164,7 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
     try {
       final data = await widget.api.refreshHealthCheck();
       if (mounted) setState(() => _data = data);
+      _loadUpdate();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -276,6 +379,8 @@ class _HealthCheckScreenState extends State<HealthCheckScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: SelectableText('•  $line'),
               ),
+            if (item.heading == 'OpenShift' && _update != null)
+              ..._updateWidgets(_update!),
             if (solar != null && solar.days.isNotEmpty) ...[
               const SizedBox(height: 12),
               SolarChart(

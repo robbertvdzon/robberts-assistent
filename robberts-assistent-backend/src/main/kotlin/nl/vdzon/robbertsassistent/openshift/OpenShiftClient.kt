@@ -147,4 +147,37 @@ private fun usageText(unit: String, used: Number?, total: Number?, usedPercent: 
  */
 interface OpenShiftClient {
     fun clusterHealth(): ClusterHealthResult
+
+    /** Welke platform-updates klaarstaan en of er nu een update loopt. */
+    fun updateStatus(): ClusterUpdateStatus = ClusterUpdateStatus(error = "Updaten is op deze omgeving niet beschikbaar.")
+
+    /**
+     * Start de update naar [version]. Alleen een versie die de cluster zelf als beschikbare update
+     * aanbiedt wordt geaccepteerd; de cluster voert de update daarna zelfstandig uit.
+     */
+    fun startUpdate(version: String): ClusterUpdateStatus = updateStatus()
+}
+
+/**
+ * Stand van de platform-updates. [availableVersions] staat nieuwste eerst. [updating] is waar
+ * zolang de cluster een update uitvoert, met [progressMessage] als voortgang. [blockedReason] is
+ * gezet als de cluster zelf aangeeft dat een update naar een volgende minor-versie nu niet kan.
+ */
+data class ClusterUpdateStatus(
+    val currentVersion: String? = null,
+    val availableVersions: List<String> = emptyList(),
+    val updating: Boolean = false,
+    val targetVersion: String? = null,
+    val progressMessage: String? = null,
+    val blockedReason: String? = null,
+    val error: String? = null,
+)
+
+/** Vergelijkt versienummers getal voor getal, zodat `4.22.0-okd-scos.10` na `.9` komt. */
+val VERSION_ORDER: Comparator<String> = Comparator { a, b ->
+    val left = Regex("\\d+").findAll(a).map { it.value.toLong() }.toList()
+    val right = Regex("\\d+").findAll(b).map { it.value.toLong() }.toList()
+    left.zip(right).firstOrNull { it.first != it.second }?.let { it.first.compareTo(it.second) }
+        ?: left.size.compareTo(right.size).takeIf { it != 0 }
+        ?: a.compareTo(b)
 }

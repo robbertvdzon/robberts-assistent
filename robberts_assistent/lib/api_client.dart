@@ -727,6 +727,16 @@ class ApiClient {
   Future<SolarOverview> getSolar() async =>
       SolarOverview.fromJson(await getJson('/api/v1/solar'));
 
+  /// Welke OpenShift-updates klaarstaan en of er nu een update loopt.
+  Future<OpenShiftUpdate> getOpenShiftUpdate() async =>
+      OpenShiftUpdate.fromJson(await getJson('/api/v1/openshift/update'));
+
+  /// Start de update naar [version]; de cluster voert die daarna zelf uit.
+  Future<OpenShiftUpdate> startOpenShiftUpdate(String version) async =>
+      OpenShiftUpdate.fromJson(
+        await postJson('/api/v1/openshift/update', {'version': version}),
+      );
+
   /// Verbetering in gewone woorden; de AI rekent het eetmoment opnieuw door.
   Future<Meal> correctMeal(String id, String text) async => Meal.fromJson(
     await postJson('/api/v1/meals/$id/correct', {'text': text}),
@@ -2270,4 +2280,39 @@ class NotificationPage {
   final List<AppNotification> items;
   final String? nextCursor;
   const NotificationPage({required this.items, this.nextCursor});
+}
+
+/// Stand van de platform-updates van de cluster (`GET /api/v1/openshift/update`).
+class OpenShiftUpdate {
+  const OpenShiftUpdate({
+    this.currentVersion,
+    this.availableVersions = const [],
+    this.updating = false,
+    this.targetVersion,
+    this.progressMessage,
+    this.blockedReason,
+    this.error,
+  });
+
+  final String? currentVersion;
+
+  /// Nieuwste eerst.
+  final List<String> availableVersions;
+  final bool updating;
+  final String? targetVersion;
+  final String? progressMessage;
+  final String? blockedReason;
+  final String? error;
+
+  factory OpenShiftUpdate.fromJson(Map<String, dynamic> m) => OpenShiftUpdate(
+    currentVersion: m['currentVersion'] as String?,
+    availableVersions: ((m['availableVersions'] as List?) ?? const [])
+        .whereType<String>()
+        .toList(),
+    updating: m['updating'] == true,
+    targetVersion: m['targetVersion'] as String?,
+    progressMessage: m['progressMessage'] as String?,
+    blockedReason: m['blockedReason'] as String?,
+    error: m['error'] as String?,
+  );
 }

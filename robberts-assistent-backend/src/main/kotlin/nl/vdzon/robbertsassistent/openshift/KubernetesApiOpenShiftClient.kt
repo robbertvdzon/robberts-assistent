@@ -40,10 +40,33 @@ class KubernetesApiOpenShiftClient(
 
     override fun clusterHealth(): ClusterHealthResult =
         runCatching {
-            val clusterVersion = get("/apis/config.openshift.io/v1/clusterversions/version")
+            val clusterVersion = get(CLUSTER_VERSION_PATH)
             val clusterOperators = get("/apis/config.openshift.io/v1/clusteroperators")
             parseClusterHealth(clusterVersion, clusterOperators).copy(nodeMetrics = fetchNodeMetrics())
         }.getOrElse { ClusterHealthResult(false, null, false, emptyList(), it.message ?: "Onbekende fout") }
+
+    override fun updateStatus(): ClusterUpdateStatus =
+        runCatching { parseUpdateStatus(get(CLUSTER_VERSION_PATH)) }
+            .getOrElse { ClusterUpdateStatus(error = it.message ?: "Onbekende fout") }
+
+    override fun startUpdate(version: String): ClusterUpdateStatus =
+        runCatching {
+            val current = parseUpdateStatus(get(CLUSTER_VERSION_PATH))
+            if (current.updating) return current.copy(error = "Er loopt al een update naar ${current.targetVersion}.")
+            if (version !in current.availableVersions) {
+                return current.copy(error = "Versie $version staat niet bij de beschikbare updates.")
+            }
+            // Zelfde opdracht als `oc adm upgrade --to`: versie plus het bijbehorende image uit de
+            // lijst van de cluster zelf. De overige velden gaan expliciet leeg, zodat er niets van
+            // een eerdere (handmatige) update blijft staan.
+            val image = get(CLUSTER_VERSION_PATH).path("status").path("availableUpdates")
+                .firstOrNull { it.path("version").asText() == version }?.path("image")?.asText(null)
+            val desiredUpdate = mapOf("version" to version, "image" to image, "architecture" to null, "force" to false)
+            val body = objectMapper.writeValueAsString(mapOf("spec" to mapOf("desiredUpdate" to desiredUpdate)))
+            parseUpdateStatus(send(CLUSTER_VERSION_PATH, "PATCH", body, "application/merge-patch+json"))
+                // De cluster heeft de opdracht aangenomen; de voortgang volgt bij de volgende keer lezen.
+                .let { if (it.updating) it else it.copy(updating = true, targetVersion = version, progressMessage = "Update naar $version is gestart.") }
+        }.getOrElse { ClusterUpdateStatus(error = it.message ?: "Onbekende fout") }
 
     /**
      * Best-effort: dit endpoint (`node-metrics`, apart van de Kubernetes-API zelf) kan nog niet
@@ -61,15 +84,17 @@ class KubernetesApiOpenShiftClient(
         parseNodeMetrics(objectMapper.readTree(response.body()))
     }.getOrNull()
 
-    private fun get(path: String): JsonNode {
+    private fun get(path: String): JsonNode = send(path, "GET", null, null)
+
+    private fun send(path: String, method: String, body: String?, contentType: String?): JsonNode {
         val token = Files.readString(tokenFile).trim()
-        val request = HttpRequest.newBuilder(URI.create("$apiServerUrl$path"))
+        val builder = HttpRequest.newBuilder(URI.create("$apiServerUrl$path"))
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/json")
             .timeout(Duration.ofSeconds(10))
-            .GET()
-            .build()
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        contentType?.let { builder.header("Content-Type", it) }
+        val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
+        val response = httpClient.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() !in 200..299) {
             error("Kubernetes-API gaf HTTP ${response.statusCode()} terug voor $path.")
         }
@@ -112,6 +137,31 @@ class KubernetesApiOpenShiftClient(
             val host = System.getenv("KUBERNETES_SERVICE_HOST") ?: "kubernetes.default.svc"
             val port = System.getenv("KUBERNETES_SERVICE_PORT_HTTPS") ?: System.getenv("KUBERNETES_SERVICE_PORT") ?: "443"
             return "https://$host:$port"
+        }
+
+        const val CLUSTER_VERSION_PATH = "/apis/config.openshift.io/v1/clusterversions/version"
+
+        /** Leest uit de ClusterVersion welke updates klaarstaan en of er een update loopt. */
+        internal fun parseUpdateStatus(clusterVersion: JsonNode): ClusterUpdateStatus {
+            val status = clusterVersion.path("status")
+            fun condition(type: String) = status.path("conditions").firstOrNull { it.path("type").asText() == type }
+            val progressing = condition("Progressing")
+            val updating = progressing?.path("status")?.asText() == "True"
+            val upgradeable = condition("Upgradeable")
+            // De update waar de cluster naartoe werkt; tijdens een update wijkt die af van de laatst voltooide.
+            val desired = status.path("desired").path("version").asText(null)
+            val completed = status.path("history")
+                .firstOrNull { it.path("state").asText() == "Completed" }?.path("version")?.asText(null)
+            return ClusterUpdateStatus(
+                currentVersion = if (updating) completed ?: desired else desired,
+                availableVersions = status.path("availableUpdates")
+                    .mapNotNull { it.path("version").asText().takeIf(String::isNotBlank) }
+                    .sortedWith(VERSION_ORDER.reversed()),
+                updating = updating,
+                targetVersion = desired.takeIf { updating },
+                progressMessage = progressing?.path("message")?.asText(null).takeIf { updating },
+                blockedReason = upgradeable?.takeIf { it.path("status").asText() == "False" }?.path("message")?.asText(null),
+            )
         }
 
         /** Zet de ruwe ClusterVersion- + ClusterOperators-JSON om naar [ClusterHealthResult]. */
