@@ -56,6 +56,31 @@ class BankingTest {
         assertEquals(1, report.transactions.size)
         assertEquals("10.05", report.extra.toPlainString())
     }
+    @Test fun `rekeningoverzicht toont geboekt saldo en transacties per rekening`() {
+        seed()
+        `when`(gateway.transactions(account.uid, today.minusYears(1), today)).thenReturn(listOf(transaction()))
+        `when`(gateway.balances(account.uid)).thenReturn(listOf(
+            mapper.readTree("""{"balance_type":"CLAV","balance_amount":{"amount":"90.00","currency":"EUR"}}"""),
+            mapper.readTree("""{"balance_type":"CLBD","balance_amount":{"amount":"123.45","currency":"EUR"}}""")))
+        service.sync(owner)
+        val overview = service.accountsOverview(owner)
+        assertEquals("123.45", overview.accounts.single().balance?.toPlainString())
+        assertEquals(account.id, overview.transactions.single().accountId)
+        assertEquals("-10.05", overview.transactions.single().amount.toPlainString())
+    }
+    @Test fun `ophalen lukt ook als de bank geen saldo geeft en het oude saldo blijft staan`() {
+        seed()
+        `when`(gateway.transactions(account.uid, today.minusYears(1), today)).thenReturn(listOf(transaction()))
+        `when`(gateway.transactions(account.uid, today.minusDays(89), today)).thenReturn(listOf(transaction()))
+        `when`(gateway.balances(account.uid))
+            .thenReturn(listOf(mapper.readTree("""{"balance_type":"ITBD","balance_amount":{"amount":"5.00","currency":"EUR"}}""")))
+            .thenThrow(BankUnavailableException(403))
+        service.sync(owner)
+        service.sync(owner)
+        val overview = service.accountsOverview(owner)
+        assertEquals("5.00", overview.accounts.single().balance?.toPlainString())
+        assertEquals(1, overview.transactions.size)
+    }
     @Test fun `extra bankregels buiten de periode blokkeren geldige transacties niet`() {
         seed()
         fun dated(ref: String, date: LocalDate) = (transaction(ref).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>())

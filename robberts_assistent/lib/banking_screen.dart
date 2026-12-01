@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
+import 'bank_accounts_panel.dart';
 import 'bank_dashboard.dart';
 import 'bank_insights.dart';
 import 'bank_invoices_panel.dart';
@@ -56,6 +57,7 @@ class BankingScreen extends StatefulWidget {
 class _BankingScreenState extends State<BankingScreen> {
   static const _views = {
     'month': 'Maandoverzicht',
+    'accounts': 'Rekeningen',
     'review': 'Indelen',
     'detail': 'Categorie uitpluizen',
     'plan': 'Jaarplanning & budget',
@@ -601,7 +603,7 @@ class _BankingScreenState extends State<BankingScreen> {
       ),
       body: _busy
           ? const Center(child: CircularProgressIndicator())
-          : configured && _view == 'review'
+          : configured && (_view == 'review' || _view == 'accounts')
           ? Padding(
               padding: const EdgeInsets.all(16),
               child: Center(
@@ -613,11 +615,17 @@ class _BankingScreenState extends State<BankingScreen> {
                       _tabs(),
                       const SizedBox(height: 12),
                       Expanded(
-                        child: BankReviewPanel(
-                          api: widget.api,
-                          categories: bankCategories,
-                          onSaved: _merchantReviewSaved,
-                        ),
+                        child: _view == 'accounts'
+                            ? BankAccountsPanel(
+                                api: widget.api,
+                                categories: bankCategories,
+                                onChanged: _merchantReviewSaved,
+                              )
+                            : BankReviewPanel(
+                                api: widget.api,
+                                categories: bankCategories,
+                                onSaved: _merchantReviewSaved,
+                              ),
                       ),
                     ],
                   ),

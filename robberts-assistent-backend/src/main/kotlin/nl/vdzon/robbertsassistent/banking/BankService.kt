@@ -90,6 +90,7 @@ class BankService(private val settings: BankSettings, private val store: BankSto
         val today = LocalDate.now(ZoneId.of("Europe/Amsterdam"))
         val warnings = mutableListOf("Overzichten bevatten alleen gekoppelde rekeningen en beschikbare bankhistorie. Creditcarddetails ontbreken nog.")
         val imported = mutableListOf<BankTransaction>()
+        val balances = current.balances.toMutableMap()
         val deadline = System.nanoTime() + java.time.Duration.ofMinutes(10).toNanos()
         current.accounts.forEach { account ->
             check(System.nanoTime() < deadline) { "Bankimport duurt te lang; niets opgeslagen" }
@@ -109,6 +110,8 @@ class BankService(private val settings: BankSettings, private val store: BankSto
                 require(duplicate == null || duplicate == row) { "Tegenstrijdige bankreferenties" }
             }
             imported.addAll(seen.values)
+            // Saldo is aanvulling: oudere toestemmingen geven het niet, en dat mag de import niet blokkeren.
+            runCatching { bankBalance(gateway.balances(account.uid)) }.getOrNull()?.let { balances[account.id] = it }
         }
         if (imported.any { !it.stableReference }) warnings += "Sommige betalingen missen een unieke bankreferentie; controleer aantallen na opnieuw koppelen."
         // Pas schrijven nadat alle rekeningen/pagina's succesvol zijn opgehaald.
@@ -122,7 +125,8 @@ class BankService(private val settings: BankSettings, private val store: BankSto
             store.write(owner, "month-$month", BankTransactions(merged.values.toList()))
         }
         current.accounts.forEach { store.write(owner, "import-${it.id}", ImportMarker(today.toString())) }
-        return@exclusive current.copy(lastSync = Instant.now(), warnings = warnings).also { store.write(owner, "connection", it) }
+        return@exclusive current.copy(lastSync = Instant.now(), warnings = warnings,
+            balances = balances.filterKeys { id -> current.accounts.any { it.id == id } }).also { store.write(owner, "connection", it) }
     }.also { if (it.lastSync != null) events?.publishEvent(BankSynced(owner)) }
     private fun transactions(owner: String, month: String) =
         store.read(owner, "month-$month", BankTransactions::class.java)?.transactions.orEmpty()
@@ -203,6 +207,19 @@ class BankService(private val settings: BankSettings, private val store: BankSto
                 .filter { it.date.startsWith(key.removePrefix("month-")) }
                 .map { BankLedger.classify(it, connection.accounts, rules.rules, rules.ownIbans) }
         }
+    }
+    /** Alle rekeningen met saldo en hun transacties, nieuwste eerst; voor het rekeningoverzicht. */
+    fun accountsOverview(owner: String): BankAccountsOverview {
+        val connection = connection(owner)
+        val rows = allTransactions(owner).sortedByDescending { it.date }
+        return BankAccountsOverview(
+            connection.accounts.map { a ->
+                val balance = connection.balances[a.id]
+                BankAccountDetail(a.id, a.iban, a.name, balance?.amount, balance?.at?.toString())
+            },
+            rows.map { BankAccountTransaction(it.id, it.accountId, it.date, it.amount, it.counterparty, it.counterpartyIban,
+                it.description, it.category) },
+            connection.lastSync?.toString())
     }
     fun reviewMerchants(owner: String): BankReviewMerchants = bankReviewMerchants(allTransactions(owner))
     fun classifyMerchant(owner: String, key: String, category: BankCategory): BankReviewMerchantResult {
@@ -293,6 +310,18 @@ class BankService(private val settings: BankSettings, private val store: BankSto
     }
 }
 data class ImportMarker(val importedAt: String)
+data class BankAccountDetail(val id: String, val iban: String, val name: String, val balance: BigDecimal?, val balanceAt: String?)
+data class BankAccountTransaction(val id: String, val accountId: String, val date: String, val amount: BigDecimal,
+    val counterparty: String, val counterpartyIban: String, val description: String, val category: BankCategory)
+data class BankAccountsOverview(val accounts: List<BankAccountDetail>, val transactions: List<BankAccountTransaction>, val lastSync: String?)
+
+/** Geboekt saldo heeft de voorkeur: dat sluit aan op de geboekte transacties die we tonen. */
+internal fun bankBalance(balances: List<JsonNode>, now: Instant = Instant.now()): BankBalance? {
+    val order = listOf("CLBD", "ITBD", "XPCD", "CLAV", "ITAV")
+    return balances.filter { it.path("balance_amount").path("currency").asText() == "EUR" }
+        .minByOrNull { order.indexOf(it.path("balance_type").asText()).let { i -> if (i < 0) order.size else i } }
+        ?.let { BankBalance(it.path("balance_amount").path("amount").asText().toBigDecimal(), it.path("balance_type").asText(), now) }
+}
 
 internal fun parseTransaction(accountId: String, json: JsonNode, occurrences: MutableMap<String, Int>): BankTransaction {
     val amountNode = json.path("transaction_amount")

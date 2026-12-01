@@ -8,6 +8,8 @@ interface BankingGateway {
     fun start(state: String, accounts: List<String> = emptyList()): String
     fun session(code: String): JsonNode
     fun transactions(uid: String, from: LocalDate, to: LocalDate): List<JsonNode>
+    /** Saldi van één rekening; leeg als de bank of de toestemming ze niet geeft. */
+    fun balances(uid: String): List<JsonNode> = emptyList()
     fun check(): Boolean
 }
 class DisabledBankingGateway : BankingGateway {

@@ -63,6 +63,7 @@ class EnableBankingClient(
         return request("/auth", mapOf("access" to buildMap<String, Any> {
             put("valid_until", Instant.now().plusSeconds(validity).toString())
             put("transactions", true)
+            put("balances", true)
             if (accounts.isNotEmpty()) put("accounts", accounts.map { mapOf("iban" to it) })
         },
             "aspsp" to mapOf("name" to "ABN AMRO", "country" to "NL"), "state" to state,
@@ -90,6 +91,10 @@ class EnableBankingClient(
             check(continuation.isBlank() || (seen.add(continuation) && seen.size < 1000)) { "Onvolledige bankpaginering" }
         } while (continuation.isNotBlank())
         return rows
+    }
+    override fun balances(uid: String): List<JsonNode> {
+        java.util.UUID.fromString(uid)
+        return request("/accounts/$uid/balances").path("balances").toList()
     }
     override fun check() = request("/application").isObject
 }

@@ -157,6 +157,16 @@ indelen" (de endpoints `review-merchants` bestaan nog, zonder app-gebruik). Reke
 "Alle transacties rubriceren" staan sindsdien op het tabblad Instellingen. Nieuwe categorie `DIY`
 (Klussen).
 
+**Rekeningen** (1 dec 2026, tab Rekeningen in Bankzaken, `lib/bank_accounts_panel.dart`): het
+overzicht zoals in een bank-app. `GET /api/v1/banking/accounts` (`BankService.accountsOverview`)
+geeft alle rekeningen met saldo en alle opgeslagen transacties, nieuwste eerst; de app toont een
+kaart per rekening plus "Alle rekeningen", en daaronder de transacties per maand en dag met zoeken
+en bij/af. Het saldo aan het eind van een dag rekent de app terug vanaf het huidige saldo. Bij alle
+rekeningen samen tellen interne overboekingen niet mee in bij/af. Saldo's komen bij het ophalen uit
+`BankingGateway.balances` (voorkeur geboekt saldo, `bankBalance`) en staan in `BankConnection.balances`;
+een bank of toestemming zonder saldo blokkeert de import niet. Nieuwe toestemmingen vragen sinds
+deze datum ook `balances` aan; of een oudere toestemming al saldo geeft is niet getest.
+
 **Factuurcontrole** (21 nov 2026, tab Facturen in Bankzaken, `lib/bank_invoices_panel.dart`):
 controleert of verkoopfacturen betaald zijn. Rompslomp houdt geen betalingen bij en de API is op
 het gratis account dicht, dus de facturen komen uit een handmatig ingelezen export (Facturen →

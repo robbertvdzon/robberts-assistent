@@ -42,6 +42,8 @@ class BankController(private val auth: AuthService, private val bank: BankServic
     }
     @GetMapping("/month") fun month(@RequestHeader("Authorization", required = false) header: String?,
         @RequestParam(required = false) month: String?) = privateResponse(bank.month(owner(header), month ?: YearMonth.now(ZoneId.of("Europe/Amsterdam")).toString()))
+    @GetMapping("/accounts") fun accounts(@RequestHeader("Authorization", required = false) header: String?) =
+        privateResponse(bank.accountsOverview(owner(header)))
     @GetMapping("/rules") fun rules(@RequestHeader("Authorization", required = false) header: String?) = privateResponse(bank.rules(owner(header)))
     @GetMapping("/history") fun history(@RequestHeader("Authorization", required = false) header: String?,
         @RequestParam(required = false) end: String?) = privateResponse(bank.history(owner(header),

@@ -12,8 +12,10 @@ enum class BankCategory(val label: String) {
 }
 data class BankAccount(val id: String, val uid: String, val iban: String, val name: String,
     val sessionId: String, val validUntil: Instant)
+/** Saldo zoals de bank het bij het laatste ophalen gaf; [type] is de ISO 20022-saldosoort. */
+data class BankBalance(val amount: BigDecimal, val type: String, val at: Instant)
 data class BankConnection(val accounts: List<BankAccount> = emptyList(), val lastSync: Instant? = null,
-    val warnings: List<String> = emptyList())
+    val warnings: List<String> = emptyList(), val balances: Map<String, BankBalance> = emptyMap())
 data class BankTransaction(val id: String, val accountId: String, val date: String,
     val amount: BigDecimal, val currency: String, val counterparty: String, val counterpartyIban: String,
     val description: String, val category: BankCategory = BankCategory.REVIEW,
