@@ -16,6 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 class AuthService(
     private val secrets: AppSecrets,
     private val googleVerifier: GoogleIdTokenVerifier,
+    private val desktopDevices: DesktopDeviceRegistry? = null,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -57,6 +58,42 @@ class AuthService(
         if (email !in secrets.allowedEmails) throw ResponseStatusException(HttpStatus.FORBIDDEN, "Identity is not allowed")
         val expiresAt = Instant.now().plusSeconds(3600).epochSecond
         return LoginResponse(token = token(email, expiresAt), username = email)
+    }
+
+    /** Een desktopsessie is alleen geldig op de expliciet opengestelde chat-endpoints. */
+    fun desktopSession(email: String, scope: String = "assistant-chat"): LoginResponse {
+        if (email !in secrets.allowedEmails) throw ResponseStatusException(HttpStatus.FORBIDDEN)
+        require(scope in setOf("assistant-chat", "assistant-access", "desktop-worker"))
+        val payload = "$email:${Instant.now().plusSeconds(30L * 24L * 3600L).epochSecond}:$scope"
+        val result = LoginResponse(
+            token = Base64.getUrlEncoder().withoutPadding().encodeToString("$payload:${hmac(payload)}".toByteArray()),
+            username = email,
+        )
+        desktopDevices?.register(result.token, email, scope)
+        return result
+    }
+
+    fun requireAssistantAuthorization(header: String?): String = requireScopedAuthorization(header, setOf("assistant-chat", "assistant-access"), true)
+    fun requireIntegrationAuthorization(header: String?): String = requireScopedAuthorization(header, setOf("assistant-access"), true)
+    fun requireDesktopWorkerAuthorization(header: String?): String = requireScopedAuthorization(header, setOf("desktop-worker"), false)
+
+    private fun requireScopedAuthorization(header: String?, scopes: Set<String>, allowNormal: Boolean): String {
+        val raw = runCatching {
+            String(Base64.getUrlDecoder().decode(header?.removePrefix("Bearer ") ?: ""))
+        }.getOrNull()
+        val parts = raw?.split(":").orEmpty()
+        if (parts.size != 4) {
+            if (allowNormal) return requireAuthorization(header)
+            throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
+        }
+        if (header?.startsWith("Bearer ") != true || parts[2] !in scopes ||
+            parts[0] !in secrets.allowedEmails ||
+            (parts[1].toLongOrNull() ?: 0) <= Instant.now().epochSecond ||
+            !constantTimeEquals(parts[3], hmac(parts.take(3).joinToString(":"))) ||
+            (desktopDevices != null && !desktopDevices.accepts(header.removePrefix("Bearer ")))) {
+            throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid assistant session")
+        }
+        return parts[0]
     }
 
     fun requireAuthorization(header: String?): String {

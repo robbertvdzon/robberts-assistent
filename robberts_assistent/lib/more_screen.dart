@@ -10,6 +10,7 @@ import 'health_check_screen.dart';
 import 'invoices_screen.dart';
 import 'jobs_screen.dart';
 import 'memory_screen.dart';
+import 'mcp_connections_screen.dart';
 import 'nightly_checks_screen.dart';
 import 'notifications_screen.dart';
 import 'reference_meals_screen.dart';
@@ -32,6 +33,7 @@ class MoreScreen extends StatelessWidget {
     'zoekopdrachten',
     'vacatures',
     'koppelingen',
+    'chatgpt',
     'nachtchecks',
     'geheugen',
     'ai-modellen',
@@ -64,6 +66,7 @@ class MoreScreen extends StatelessWidget {
     'zoekopdrachten' => WatchesScreen(api: api),
     'vacatures' => JobsScreen(api: api),
     'koppelingen' => CouplingsScreen(api: api),
+    'chatgpt' => McpConnectionsScreen(api: api),
     'nachtchecks' => NightlyChecksScreen(api: api),
     'geheugen' => MemoryScreen(api: api),
     'ai-modellen' => AiModelsScreen(api: api),
@@ -106,6 +109,12 @@ class MoreScreen extends StatelessWidget {
         'Verkoopfacturen van alle gebruikers uit de facturatie-app',
       ),
       ('koppelingen', Icons.hub_outlined, 'Koppelingen', null),
+      (
+        'chatgpt',
+        Icons.link,
+        'ChatGPT-toegang',
+        'Verbonden rechten bekijken en intrekken',
+      ),
       ('nachtchecks', Icons.checklist_outlined, 'Nachtchecks', null),
       ('geheugen', Icons.psychology_outlined, 'Geheugen', null),
       (

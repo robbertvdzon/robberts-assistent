@@ -40,14 +40,14 @@ class AssistantChatJobs(private val assistantService: AssistantService) {
     }
 
     /** Start de beurt op de achtergrond en geeft meteen het job-id terug. */
-    fun submit(conversationId: String?, text: String, uploads: List<PhotoUpload>, voice: Boolean): String {
+    fun submit(conversationId: String?, text: String, uploads: List<PhotoUpload>, voice: Boolean, identity: String? = null, integrationAllowed: Boolean = false): String {
         cleanup()
         val id = UUID.randomUUID().toString()
         jobs[id] = ChatJob(id = id, status = ChatJobStatus.RUNNING, createdAt = Instant.now())
         executor.submit {
             val started = jobs.getValue(id)
             jobs[id] = try {
-                started.copy(status = ChatJobStatus.DONE, result = assistantService.chat(conversationId, text, uploads, voice))
+                started.copy(status = ChatJobStatus.DONE, result = assistantService.chat(conversationId, text, uploads, voice, identity, integrationAllowed))
             } catch (e: Throwable) {
                 logger.warn("Chat-job {} mislukt", id, e)
                 started.copy(status = ChatJobStatus.FAILED, error = e.message ?: e.javaClass.simpleName)

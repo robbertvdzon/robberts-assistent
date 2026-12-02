@@ -1,6 +1,7 @@
 package nl.vdzon.robbertsassistent.assistant
 
 import nl.vdzon.robbertsassistent.assistant.ai.VOICE_SYSTEM_PROMPT
+import nl.vdzon.robbertsassistent.integrations.AssistantAccess
 import nl.vdzon.robbertsassistent.config.AppSecrets
 import org.slf4j.LoggerFactory
 import org.springframework.ai.chat.client.ChatClient
@@ -86,6 +87,8 @@ class AssistantService(
         text: String,
         uploads: List<PhotoUpload>,
         voice: Boolean = false,
+        identity: String? = null,
+        integrationAllowed: Boolean = false,
     ): ChatResult {
         val conversation = conversationId?.let { conversations.findById(it) } ?: conversations.create()
         val isFirstExchange = conversation.messages.isEmpty()
@@ -99,7 +102,9 @@ class AssistantService(
         val memoryText = memory.current()
         val promptText = buildPromptText(text, memoryText)
 
+        val access = AssistantAccess(identity.orEmpty(), integrationAllowed)
         val reply = assistantChatClient.prompt()
+            .toolContext(mapOf("assistantAccess" to access))
             .messages(history)
             .user { user ->
                 user.text(promptText)
@@ -125,12 +130,12 @@ class AssistantService(
         )
         val updatedMessages = conversation.messages + userMessage + assistantMessage
         val title = conversation.title?.takeIf { it.isNotBlank() }
-            ?: if (isFirstExchange) generateTitle(text, reply) else placeholderTitle(text)
+            ?: if (access.sensitive) "Privégesprek" else if (isFirstExchange) generateTitle(text, reply) else placeholderTitle(text)
 
         val updated = conversation.copy(messages = updatedMessages, title = title, updatedAt = now)
         conversations.save(updated)
 
-        if (!secrets.effectiveMockAi) {
+        if (!secrets.effectiveMockAi && !access.sensitive) {
             updateMemoryFromExchange(text, reply, memoryText)
         }
 

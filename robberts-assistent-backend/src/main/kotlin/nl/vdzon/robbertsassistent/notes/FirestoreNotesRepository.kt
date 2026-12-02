@@ -61,6 +61,14 @@ class FirestoreNotesRepository(private val firestore: Firestore) : NotesReposito
         return text
     }
 
+    override fun updateTextIfUnchanged(id: String, expectedText: String, text: String): Boolean =
+        firestore.runTransaction { tx ->
+            val ref = reference(id)
+            val current = tx.get(ref).get()
+            if (!current.exists() || current.getString(FIELD_TEXT).orEmpty() != expectedText) false
+            else { tx.update(ref, FIELD_TEXT, text); true }
+        }.get()
+
     // `merge` zodat de bestaande tekst blijft staan als die er al is; de subcollectie `versions`
     // wordt sowieso niet geraakt door een schrijfactie op het document zelf.
     override fun createDefaultDocument(title: String): NoteDocument {

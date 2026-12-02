@@ -1,5 +1,10 @@
 # Agenttoegang
 
+Voor de blijvende verbinding met Desktop Commander is er een afzonderlijke normale
+Google-koppelroute: `robberts-assistent connect`, zie `../DESKTOP-COMMANDER.md`.
+Die geeft een beperkte `assistant-chat`-sessie uit en gebruikt geen AI/debug-token.
+De hieronder beschreven speciale toegang blijft uitsluitend voor begeleide taken.
+
 Open `/api/v1/auth/agent-login` op dezelfde origin als de frontend, of gebruik
 `POST /api/v1/auth/agent-session`, header `X-AI-Access-Token`, JSON `{"email":"toegestane-gebruiker"}`.
 De response bevat een normale applicatiesessie; rechten blijven door de applicatie gecontroleerd.

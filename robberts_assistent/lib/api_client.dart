@@ -101,6 +101,16 @@ class ApiClient {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  Future<List<Map<String, dynamic>>> mcpConnections() async {
+    final result = await getJson('/api/v1/mcp/connections');
+    return (result['connections'] as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+  Future<void> revokeMcpConnection(String id) =>
+      _delete('/api/v1/mcp/connections/${Uri.encodeComponent(id)}');
+
   Future<Map<String, dynamic>> postJson(
     String path, [
     Map<String, dynamic> body = const {},
