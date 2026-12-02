@@ -87,6 +87,11 @@
 
         <!-- Notities staan nu in Firestore (voorheen Postgres/Neon via JdbcTemplate + Flyway);
              de backend heeft daardoor geen SQL-database meer nodig. -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

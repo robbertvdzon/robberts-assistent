@@ -52,6 +52,10 @@ volledige lokale werkwijze en bekende omgevingsbeperkingen.
 
 ## Documentatie
 
+- [`docs/assistent-platform-plan.md`](docs/assistent-platform-plan.md) — volledig plan voor de centrale assistent, MCP, Desktop Commander en directe Codex/Claude-sessies.
+- [`docs/mcp-overdracht.md`](docs/mcp-overdracht.md) — concrete overdracht en open implementatiepunten voor de MCP-server.
+- [`DESKTOP-COMMANDER.md`](DESKTOP-COMMANDER.md) — lokale CLI voor toegang tot assistentgesprekken; authenticatie en gebruik.
+- [`docs/assistent-toegang.md`](docs/assistent-toegang.md) — wat de assistent-chat momenteel kan lezen en schrijven, inclusief ontbrekende banktools.
 - [`CLAUDE.md`](CLAUDE.md) — volledig functioneel en technisch repo-overzicht.
 - `docs/factory/` — repo-context voor de software factory (stack, build/test,
   functionele en technische specificatie, deploy-info, agent-instructies).

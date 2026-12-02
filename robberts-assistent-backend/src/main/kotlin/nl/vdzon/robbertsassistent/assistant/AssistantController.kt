@@ -42,14 +42,15 @@ class AssistantController(
         // exact hetzelfde gedrag houden.
         @RequestParam("voice", required = false, defaultValue = "false") voice: Boolean,
     ): AssistantChatResponse {
-        authService.requireAuthorization(authorization)
+        val identity = authService.requireAssistantAuthorization(authorization)
+        val integrationAllowed = runCatching { authService.requireIntegrationAuthorization(authorization) }.isSuccess
         val uploads = (photos ?: emptyList())
             .filter { !it.isEmpty }
             .map { PhotoUpload(it.bytes, it.contentType ?: MediaType.IMAGE_JPEG_VALUE) }
         if (message.isBlank() && uploads.isEmpty()) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Stuur een bericht en/of minstens één foto")
         }
-        val result = assistantService.chat(conversationId, message, uploads, voice)
+        val result = assistantService.chat(conversationId, message, uploads, voice, identity, integrationAllowed)
         return AssistantChatResponse(
             conversationId = result.conversationId,
             title = result.title,
@@ -71,7 +72,8 @@ class AssistantController(
         @RequestParam("photos", required = false) photos: List<MultipartFile>?,
         @RequestParam("voice", required = false, defaultValue = "false") voice: Boolean,
     ): ResponseEntity<AssistantChatJobStarted> {
-        authService.requireAuthorization(authorization)
+        val identity = authService.requireAssistantAuthorization(authorization)
+        val integrationAllowed = runCatching { authService.requireIntegrationAuthorization(authorization) }.isSuccess
         // De bytes nu inlezen: de tijdelijke multipart-bestanden verdwijnen zodra dit request klaar is.
         val uploads = (photos ?: emptyList())
             .filter { !it.isEmpty }
@@ -79,7 +81,7 @@ class AssistantController(
         if (message.isBlank() && uploads.isEmpty()) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Stuur een bericht en/of minstens één foto")
         }
-        val jobId = chatJobs.submit(conversationId, message, uploads, voice)
+        val jobId = chatJobs.submit(conversationId, message, uploads, voice, identity, integrationAllowed)
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(AssistantChatJobStarted(jobId))
     }
 
@@ -88,7 +90,7 @@ class AssistantController(
         @RequestHeader("Authorization", required = false) authorization: String?,
         @PathVariable jobId: String,
     ): AssistantChatJobResponse {
-        authService.requireAuthorization(authorization)
+        authService.requireAssistantAuthorization(authorization)
         val job = chatJobs.get(jobId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Chat-beurt niet gevonden (mogelijk herstart)")
         val result = job.result
@@ -110,7 +112,7 @@ class AssistantController(
         @RequestParam(required = false) limit: Int?,
         @RequestParam(required = false, defaultValue = "0") offset: Int,
     ): List<ConversationSummaryDto> {
-        authService.requireAuthorization(authorization)
+        authService.requireAssistantAuthorization(authorization)
         return assistantService.listConversations(includeArchived, limit, offset).map { it.toSummaryDto() }
     }
 
@@ -152,7 +154,7 @@ class AssistantController(
         @RequestHeader("Authorization", required = false) authorization: String?,
         @PathVariable id: String,
     ): AssistantConversationResponse {
-        authService.requireAuthorization(authorization)
+        authService.requireAssistantAuthorization(authorization)
         val conversation = assistantService.conversation(id)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Gesprek niet gevonden")
         return AssistantConversationResponse(
