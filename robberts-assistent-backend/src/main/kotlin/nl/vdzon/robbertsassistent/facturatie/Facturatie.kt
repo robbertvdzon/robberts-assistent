@@ -2,6 +2,7 @@ package nl.vdzon.robbertsassistent.facturatie
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import nl.vdzon.robbertsassistent.auth.AuthService
+import nl.vdzon.robbertsassistent.config.AppSecrets
 import nl.vdzon.robbertsassistent.couplings.CouplingProbe
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -83,7 +84,12 @@ class FacturatieConfig {
         @Value("\${RA_FACTURATIE_TOKEN:}") token: String,
         @Value("\${RA_FACTURATIE_URL:http://facturatie-backend.facturatie}") url: String,
         mapper: ObjectMapper,
-    ): FacturatieClient = if (token.length >= 32) HttpFacturatieClient(url.trimEnd('/'), token, mapper) else StubFacturatieClient()
+        secrets: AppSecrets,
+    ): FacturatieClient =
+        // Previews slaan de login over en zijn van buitenaf bereikbaar: daar nooit echte facturen tonen,
+        // ook al wordt het geheim er door Reflector naartoe gekopieerd.
+        if (token.length >= 32 && !secrets.previewSkipGoogleAuth) HttpFacturatieClient(url.trimEnd('/'), token, mapper)
+        else StubFacturatieClient()
 }
 
 @RestController
