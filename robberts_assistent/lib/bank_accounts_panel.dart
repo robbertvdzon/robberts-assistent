@@ -162,6 +162,9 @@ class _BankAccountsPanelState extends State<BankAccountsPanel> {
   String? _selected;
   String _query = '';
   String _direction = 'all';
+  // Bedragbereik in centen (op de grootte van het bedrag, dus bij en af) en datumbereik (jjjj-mm-dd).
+  int? _minCents, _maxCents;
+  String? _from, _to;
   String? _error;
   bool _loading = true;
 
@@ -241,6 +244,10 @@ class _BankAccountsPanelState extends State<BankAccountsPanel> {
           (t) =>
               (_direction == 'all' ||
                   (_direction == 'in' ? t.cents > 0 : t.cents < 0)) &&
+              (_minCents == null || t.cents.abs() >= _minCents!) &&
+              (_maxCents == null || t.cents.abs() <= _maxCents!) &&
+              (_from == null || t.date.compareTo(_from!) >= 0) &&
+              (_to == null || t.date.compareTo(_to!) <= 0) &&
               (query.isEmpty ||
                   t.text.contains(query) ||
                   (widget.categories[t.category] ?? '').toLowerCase().contains(
@@ -552,6 +559,60 @@ class _BankAccountsPanelState extends State<BankAccountsPanel> {
       ),
   ];
 
+  static String _dutchDate(String iso) =>
+      '${iso.substring(8, 10)}-${iso.substring(5, 7)}-${iso.substring(0, 4)}';
+
+  static String _iso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Leest een bedrag in euro's met punt of komma; leeg of onleesbaar is geen grens.
+  static int? _parseCents(String text) {
+    var t = text.trim().replaceAll('€', '').replaceAll(' ', '');
+    if (t.isEmpty) return null;
+    if (t.contains(',')) t = t.replaceAll('.', '').replaceAll(',', '.');
+    final value = double.tryParse(t);
+    return value == null ? null : (value.abs() * 100).round();
+  }
+
+  Widget _amountField(String key, String label, void Function(int?) set) =>
+      SizedBox(
+        width: 130,
+        child: TextField(
+          key: ValueKey(key),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: label,
+            prefixText: '€ ',
+            isDense: true,
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (value) => _update(() => set(_parseCents(value))),
+        ),
+      );
+
+  Future<void> _pickPeriod() async {
+    final dates = _all.map((t) => t.date).toList()..sort();
+    final first = dates.isEmpty ? _today : DateTime.parse(dates.first);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: first.isAfter(_today) ? _today : first,
+      lastDate: _today,
+      initialDateRange: _from == null
+          ? null
+          : DateTimeRange(
+              start: DateTime.parse(_from!),
+              end: DateTime.parse(_to!),
+            ),
+      helpText: 'Kies een periode',
+      saveText: 'Toepassen',
+    );
+    if (picked == null) return;
+    _update(() {
+      _from = _iso(picked.start);
+      _to = _iso(picked.end);
+    });
+  }
+
   Widget _filters() {
     final theme = Theme.of(context);
     return Column(
@@ -595,6 +656,32 @@ class _BankAccountsPanelState extends State<BankAccountsPanel> {
               onSelectionChanged: (value) =>
                   _update(() => _direction = value.first),
             ),
+            _amountField(
+              'rekening-bedrag-van',
+              'Bedrag van',
+              (cents) => _minCents = cents,
+            ),
+            _amountField(
+              'rekening-bedrag-tot',
+              'Bedrag t/m',
+              (cents) => _maxCents = cents,
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('rekening-periode'),
+              onPressed: _pickPeriod,
+              icon: const Icon(Icons.date_range, size: 18),
+              label: Text(
+                _from == null
+                    ? 'Periode'
+                    : '${_dutchDate(_from!)} t/m ${_dutchDate(_to!)}',
+              ),
+            ),
+            if (_from != null)
+              IconButton(
+                tooltip: 'Periode wissen',
+                onPressed: () => _update(() => _from = _to = null),
+                icon: const Icon(Icons.close, size: 18),
+              ),
           ],
         ),
         const SizedBox(height: 10),

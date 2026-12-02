@@ -144,6 +144,59 @@ void main() {
     expect(_summary(tester), 'Geen transacties gevonden.');
   });
 
+  testWidgets('bedragbereik filtert op de grootte van het bedrag', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final all = _summary(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('rekening-bedrag-van')),
+      '150',
+    );
+    await tester.pumpAndSettle();
+    expect(_summary(tester), '1 transactie · bij € 200,00 · af € 0,00');
+    await tester.enterText(
+      find.byKey(const ValueKey('rekening-bedrag-tot')),
+      '199,99',
+    );
+    await tester.pumpAndSettle();
+    expect(_summary(tester), 'Geen transacties gevonden.');
+    // Leegmaken haalt de grenzen weer weg.
+    await tester.enterText(
+      find.byKey(const ValueKey('rekening-bedrag-van')),
+      '',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('rekening-bedrag-tot')),
+      '',
+    );
+    await tester.pumpAndSettle();
+    expect(_summary(tester), all);
+  });
+
+  testWidgets('periode kiezen filtert op datum', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const ValueKey('rekening-periode')));
+    await tester.pumpAndSettle();
+    // In de kalender is een dag lastig aan te wijzen; de invoermodus heeft twee tekstvelden.
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(fields.at(0), '11/28/2026');
+    await tester.enterText(fields.at(1), '11/28/2026');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('28-11-2026 t/m 28-11-2026'), findsOneWidget);
+    expect(_summary(tester), '1 transactie · bij € 200,00 · af € 0,00');
+    await tester.tap(find.byTooltip('Periode wissen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Periode'), findsOneWidget);
+  });
+
   testWidgets('zonder saldo blijft het overzicht bruikbaar', (tester) async {
     await _pump(tester, balances: false);
     expect(find.text('Saldo onbekend'), findsNWidgets(3));

@@ -165,7 +165,9 @@ kaart per rekening plus "Alle rekeningen", en daaronder de transacties per maand
 en bij/af. Het saldo aan het eind van een dag rekent de app terug vanaf het huidige saldo. Bij alle
 rekeningen samen tellen interne overboekingen niet mee in bij/af. Saldo's komen bij het ophalen uit
 `BankingGateway.balances` (voorkeur geboekt saldo, `bankBalance`) en staan in `BankConnection.balances`;
-een bank of toestemming zonder saldo blokkeert de import niet. Nieuwe toestemmingen vragen sinds
+een bank of toestemming zonder saldo blokkeert de import niet. Sinds 2 dec 2026 filtert het
+tabblad ook op een bedragbereik (op de grootte van het bedrag, dus bij en af) en een periode
+(`showDateRangePicker`), naast zoeken en bij/af. Nieuwe toestemmingen vragen sinds
 deze datum ook `balances` aan; of een oudere toestemming al saldo geeft is niet getest.
 
 **Factuurcontrole** (21 nov 2026, tab Facturen in Bankzaken, `lib/bank_invoices_panel.dart`):
