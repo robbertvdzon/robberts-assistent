@@ -41,6 +41,11 @@ gepresenteerd. De OAuth-identiteit moet de ingestelde eigenaar én een toegestan
 Google-identiteit zijn. Het model kan geen e-mailadres kiezen. BankService
 controleert bovendien de bankeigenaar.
 
+De ingestelde MCP-eigenaar is `robbertvdzon@gmail.com`, het account dat Robbert
+voor deze verbinding gebruikt. Dit adres stond al op de bestaande app-allowlist;
+de allowlist is hiervoor niet uitgebreid. Het andere toegestane app-adres wordt
+hier niet automatisch dezelfde OAuth-identiteit.
+
 OpenShift-, GitHub- en databaseonderzoek zijn voorbereid in de bestaande
 integratieservice, maar worden in deze eerste MCP-versie nog niet als tools
 aangeboden. Daarvoor moeten de afzonderlijke leesaccounts/RBAC, databronnen en

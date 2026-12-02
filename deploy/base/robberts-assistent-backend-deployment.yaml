@@ -12,7 +12,7 @@ spec:
   template:
     metadata:
       annotations:
-        mcp.vdzonsoftware.nl/config-version: '2026-12-02-callback-2'
+        mcp.vdzonsoftware.nl/config-version: '2026-12-02-owner-3'
       labels:
         app: robberts-assistent-backend
     spec:
