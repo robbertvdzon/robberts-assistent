@@ -95,6 +95,9 @@ tunnel en verwijder de tijdelijke koppelingen uit ChatGPT.
   Zowel ChatGPT als het serverauditlog geven `proof=28E6C3AA`,
   `server_time=2026-12-02T20:54:23.547728+00:00` en `oauth=true`.
 - Gesprek: https://chatgpt.com/c/6b108579-142c-83ed-a585-d5f0993c2957
-- Pixel met OAuth, Voice en echte gebruikerslogin zijn nog niet aangetoond.
+- Robbert heeft dezelfde OAuth-koppeling vanuit de Pixel-app gebruikt. De nieuwe
+  aanroep staat in het serverauditlog met `channel=pixel-app`, `proof=3F7C776A`,
+  `server_time=2026-12-02T20:56:26.474338+00:00` en `oauth=true`.
+  Voice en echte gebruikerslogin zijn nog niet aangetoond.
 - Eerdere niet-afgeronde proefregistraties kunnen nog in ChatGPT staan;
   gebruik alleen **Robberts OAuth-proef 2** voor de volgende proef.
