@@ -1,7 +1,10 @@
 # ChatGPT koppelen aan Robberts assistent
 
-Status 2 december 2026: de echte backendkoppeling is geïmplementeerd; activering
-en de eerste productieaanroep moeten nog worden uitgevoerd. De afzonderlijke
+Status 2 december 2026: de echte backendkoppeling staat in productie (image
+`sha-243bac2`). De OAuth-metadata is extern bereikbaar; een anonieme MCP-aanroep
+krijgt 401 met de juiste OAuth-challenge. ChatGPT heeft de echte metadata en
+scopes gevonden. De eerste aangemelde productieaanroep wacht nog op Robberts
+Google-login en toestemming. De afzonderlijke
 synthetische proef werkt al via ChatGPT-web, Pixel-app en volgens Robbert via spraak.
 
 ## Verdeling
@@ -138,3 +141,17 @@ Ze bewijzen nog geen productie-Firestore-transactie of echte Google-browserlogin
 
 Backend: `mvn test` vanuit `robberts-assistent-backend`. Frontend: `flutter analyze`.
 Leg de concrete productie-/Pixel-uitkomsten hieronder vast zodra die zijn getest.
+
+De volledige backendset heeft 693 geslaagde tests onder Java 21, inclusief 17
+nieuwe tests voor de MCP/OAuth-grenzen en de uitgeschakelde legacy-desktoproute.
+De gerichte Flutter-analyse is schoon, drie widget-/routetests slagen en nginx
+accepteert de proxyconfiguratie in zijn productie-baseimage. PR 57 is samengevoegd;
+de productiebuilds en uitrol van backend en web zijn geslaagd.
+
+Het actuele ChatGPT-formulier heeft voor deze vaste server callback
+`https://chatgpt.com/connector/oauth/Dmmdk9-kCuzT` gegenereerd. Een callback van de
+eerdere proeftunnel kan dus niet worden hergebruikt: controleer altijd de URL van
+het formulier voor de daadwerkelijke server. De productie-SealedSecret is daarop
+aangepast zonder clientgeheim of encryptiesleutel te roteren. Voor de eerste
+koppeling staan alleen `notes:read` en `bank:read` geselecteerd; aanvullende
+schrijf- en chatrechten kunnen daarna bewust worden verleend.
