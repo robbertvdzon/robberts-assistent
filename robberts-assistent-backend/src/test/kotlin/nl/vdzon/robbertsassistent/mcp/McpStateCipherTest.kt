@@ -44,4 +44,17 @@ class McpStateCipherTest {
         b.remove(b.findById(grant.id)!!)
         assertNull(a.findById(grant.id))
     }
+    @Test fun `verkeerde tokenindex of documentbinding geeft geen andere grant terug`() {
+        val cipher = McpStateCipher(key)
+        val grant = grant()
+        val record = McpStoredState(cipher.encrypt(grant), 1)
+        val store = object : McpStateStore by McpTestStore() {
+            override fun find(index: String) = record
+            override fun get(id: String) = record
+        }
+        val service = McpAuthorizationStore(store, cipher)
+        assertNull(service.findByToken("een-ander-token", null))
+        assertNull(service.findById("een-ander-document"))
+        assertNotNull(service.findById(grant.id))
+    }
 }

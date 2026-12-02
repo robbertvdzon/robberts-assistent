@@ -102,8 +102,9 @@ class McpAuthorizationStore(private val store: McpStateStore, private val cipher
         return runCatching { cipher.decrypt(record.value) as OAuth2Authorization }.getOrNull()
             ?.also { revisions.get()[it.id] = record.revision }
     }
-    override fun findById(id: String) = decode(store.get(id))
+    override fun findById(id: String) = decode(store.get(id))?.takeIf { it.id == id }
     override fun findByToken(token: String, tokenType: OAuth2TokenType?) = decode(store.find(hash(token)))
+        ?.takeIf { it.getToken<OAuth2Token>(token) != null || it.getAttribute<String>("state") == token }
     override fun save(authorization: OAuth2Authorization) {
         val tokens = listOfNotNull<OAuth2Token>(authorization.accessToken?.token, authorization.refreshToken?.token,
             authorization.getToken(OAuth2AuthorizationCode::class.java)?.token)
