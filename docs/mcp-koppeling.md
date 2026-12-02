@@ -17,12 +17,12 @@ flowchart LR
   A --> N[Notities]
   A --> B[Eigen bankgegevens lezen]
   A --> H[Assistentgesprekken]
-  C -. aparte OAuth-koppeling .-> R[MCP in agent-runtime: nog te bouwen]
+  C -. aparte OAuth-koppeling .-> R[MCP in agent-runtime: koppeling in voorbereiding]
   R -.-> X[Codex of Claude]
 ```
 
 Desktop Commander wordt hiervoor niet gebruikt en blijft gepauzeerd. De
-MCP-server start geen Codex/Claude-sessies. Bank- en notitievragen gaan direct
+MCP-server van Robberts assistent start geen Codex/Claude-sessies. Bank- en notitievragen gaan direct
 naar de bestaande applicatieservices, zonder extra assistentmodel. `chat_start`
 is een bewuste opdracht aan het bestaande assistentmodel en kan zijn bestaande
 acties uitvoeren. Het start geen directe codeopdracht.
@@ -51,8 +51,14 @@ hier niet automatisch dezelfde OAuth-identiteit.
 OpenShift-, GitHub- en databaseonderzoek zijn voorbereid in de bestaande
 integratieservice, maar worden in deze eerste MCP-versie nog niet als tools
 aangeboden. Daarvoor moeten de afzonderlijke leesaccounts/RBAC, databronnen en
-kolommen eerst concreet worden ingericht. Agent-runtime-MCP is een afzonderlijke
-volgende stap. De oudere desktop-opdrachtregistratie op deze ontwikkelbranch is
+kolommen eerst concreet worden ingericht. De afzonderlijke Agent-runtime-MCP is gebouwd
+in [PR 9](https://github.com/robbertvdzon/agent-runtime/pull/9): vaste tenant, eigen OAuth,
+Codex/Claude-opdrachten en codewerk met een eigen werkbranch en repositorycontroles.
+Alle 127 Runtime-tests slagen; de nieuwe worker is op macbook-server geïnstalleerd en online.
+De echte ChatGPT-verbinding van die tweede server moet nog worden afgerond. Zie de
+[Runtime-documentatie](https://github.com/robbertvdzon/agent-runtime/blob/main/docs/mcp-koppeling.md).
+De huidige assistentverbinding is met `notes:read` en `bank:read` getest; de overige
+scopes vereisen hun eigen toestemming. De oudere desktop-opdrachtregistratie is
 geen werkende runner en maakt geen deel uit van deze MCP-koppeling.
 
 ## Authenticatie
