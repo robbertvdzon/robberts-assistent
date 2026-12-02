@@ -65,6 +65,12 @@ dagen. Daarna opnieuw koppelen. Meer → ChatGPT-toegang toont actieve grants en
 kan ze verwijderen, waardoor zowel access als refresh onbruikbaar worden.
 Een al gestarte assistentbeurt wordt door intrekken niet teruggedraaid.
 
+De loginpagina gebruikt `Referrer-Policy: strict-origin-when-cross-origin`, zoals
+[Google Identity Services adviseert](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+De header `no-referrer` verbergt ook de herkomstinformatie die GIS voor zijn
+controle nodig heeft. Loginweigeringen loggen uitsluitend een vaste reden
+(origin, verlopen sessie, eigenaar of nonce), nooit het Google-token.
+
 Firestore bewaart OAuth-staat met AES-256-GCM; tokenindexen bevatten alleen hashes.
 Een revisiecheck in een Firestore-transactie voorkomt dat twee gelijktijdige
 code-/refreshuitwisselingen elkaars wijzigingen overschrijven. De encryptiesleutel

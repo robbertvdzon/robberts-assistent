@@ -20,6 +20,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.net.URI
 import org.springframework.web.util.HtmlUtils.htmlEscape
+import org.slf4j.LoggerFactory
 
 data class McpGoogleLogin(val idToken: String)
 
@@ -27,10 +28,17 @@ data class McpGoogleLogin(val idToken: String)
 @ConditionalOnProperty(name = ["RA_MCP_ENABLED"], havingValue = "true")
 class McpLoginController(private val settings: McpSettings, private val secrets: AppSecrets,
     private val auth: AuthService, private val mapper: ObjectMapper, private val repository: HttpSessionSecurityContextRepository) {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private fun reject(reason: String): Nothing {
+        log.warn("MCP_LOGIN_REJECTED reason={}", reason)
+        throw ResponseStatusException(HttpStatus.FORBIDDEN, "MCP_LOGIN_$reason")
+    }
     @GetMapping("/mcp/login", produces = ["text/html"])
     fun loginPage(request: HttpServletRequest, response: HttpServletResponse): String {
         response.setHeader("Cache-Control", "no-store")
-        response.setHeader("Referrer-Policy", "no-referrer")
+        // GIS gebruikt de origin voor zijn herkomstcontrole; verberg wel pad en query
+        // voor externe bestemmingen. Zie de officiële Google Identity Services-setup.
+        response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin")
         val csrf = request.getAttribute(CsrfToken::class.java.name) as CsrfToken
         val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(SecureRandom()::nextBytes))
         request.session.setAttribute("mcp-google-nonce", nonce)
@@ -42,20 +50,24 @@ class McpLoginController(private val settings: McpSettings, private val secrets:
 <script>function ready(){google.accounts.id.initialize({client_id:${json(secrets.googleClientId)},nonce:${json(nonce)},callback:async r=>{
 const status=document.getElementById('status');status.textContent='Aanmelden…';
 try{const result=await fetch('/mcp/login',{method:'POST',headers:{'Content-Type':'application/json',${json(csrf.headerName)}:${json(csrf.token)}},body:JSON.stringify({idToken:r.credential})});
-if(!result.ok)throw Error();const data=await result.json();location.assign(data.next)}catch(_){status.textContent='Aanmelden mislukt. Vernieuw de pagina en probeer opnieuw.'}}});
+if(!result.ok){const detail=await result.json().catch(()=>({}));const reason=detail.message||'';
+throw Error(reason==='MCP_LOGIN_OWNER'||reason==='E-mailadres niet toegestaan'?'Gebruik het Google-account waarmee je bij Robberts assistent bent aangemeld.':result.status===401?'Google-aanmelding kon niet worden bevestigd. Probeer opnieuw.':'De aanmeldingssessie kon niet worden bevestigd. Vernieuw de pagina en probeer opnieuw.')}
+const data=await result.json();location.assign(data.next)}catch(error){status.textContent=error.message||'Aanmelden mislukt. Vernieuw de pagina en probeer opnieuw.'}}});
 google.accounts.id.renderButton(document.getElementById('google'),{theme:'outline',size:'large'});document.getElementById('status').textContent='Meld je aan om verder te gaan.'}</script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="ready()"></script></body></html>"""
     }
     @PostMapping("/mcp/login")
     fun login(@RequestBody body: McpGoogleLogin, request: HttpServletRequest, response: HttpServletResponse): Map<String, String> {
         response.setHeader("Cache-Control", "no-store")
-        if (request.getHeader("Origin") != settings.base || body.idToken.length > 16384) throw ResponseStatusException(HttpStatus.FORBIDDEN)
-        val session = request.getSession(false) ?: throw ResponseStatusException(HttpStatus.FORBIDDEN)
-        val nonce = session.getAttribute("mcp-google-nonce") as? String ?: throw ResponseStatusException(HttpStatus.FORBIDDEN)
+        if (request.getHeader("Origin") != settings.base) reject("ORIGIN")
+        if (body.idToken.length > 16384) reject("TOKEN_SIZE")
+        val session = request.getSession(false) ?: reject("SESSION")
+        val nonce = session.getAttribute("mcp-google-nonce") as? String ?: reject("SESSION_EXPIRED")
         // Eerst handtekening/audience/issuer/vervaldatum/verified-email/allowlist controleren.
         val identity = auth.loginWithGoogle(body.idToken).username
         val actualNonce = runCatching { SignedJWT.parse(body.idToken).jwtClaimsSet.getStringClaim("nonce") }.getOrNull().orEmpty()
-        if (identity != settings.owner || !MessageDigest.isEqual(nonce.toByteArray(), actualNonce.toByteArray())) throw ResponseStatusException(HttpStatus.FORBIDDEN)
+        if (identity != settings.owner) reject("OWNER")
+        if (!MessageDigest.isEqual(nonce.toByteArray(), actualNonce.toByteArray())) reject("NONCE")
         session.removeAttribute("mcp-google-nonce")
         request.changeSessionId()
         session.maxInactiveInterval = 600

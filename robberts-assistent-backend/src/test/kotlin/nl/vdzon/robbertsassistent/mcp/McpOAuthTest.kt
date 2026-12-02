@@ -167,6 +167,7 @@ class McpOAuthTest {
         val page = mvc.perform(get("/mcp/login").secure(true)).andReturn().response
         assertEquals(200, page.status, page.contentAsString)
         assertTrue(page.contentAsString.contains("nonce:"))
+        assertEquals("strict-origin-when-cross-origin", page.getHeader("Referrer-Policy"))
     }
     @Test fun `notitiewijziging vereist actuele versie en bewaart historie`() {
         val token = access("notes:read notes:write")
@@ -186,9 +187,12 @@ class McpOAuthTest {
         val page = mvc.perform(get("/mcp/login").secure(true)).andReturn()
         val session = page.request.session as MockHttpSession
         val nonce = session.getAttribute("mcp-google-nonce") as String
+        // Gebruik het werkelijk gerenderde (XOR-gemaskeerde) token, net als de browser;
+        // csrf() zou de echte request-handler vervangen en deze flow niet controleren.
+        val csrfToken = Regex("\"X-CSRF-TOKEN\":\"([^\"]+)\"").find(page.response.contentAsString)!!.groupValues[1]
         val wrongNonce = googleToken("verkeerd")
         `when`(auth.loginWithGoogle(wrongNonce)).thenReturn(LoginResponse("niet-gebruikt", OWNER))
-        fun login(token: String) = mvc.perform(post("/mcp/login").secure(true).session(session).with(csrf())
+        fun login(token: String) = mvc.perform(post("/mcp/login").secure(true).session(session).header("X-CSRF-TOKEN", csrfToken)
             .header("Origin", BASE).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(mapOf("idToken" to token)))).andReturn().response
         assertEquals(403, login(wrongNonce).status)
         val rightNonce = googleToken(nonce)
