@@ -43,11 +43,58 @@ gevoelige functies aan deze publieke proefserver toevoegen.
   `2026-12-02T20:28:47.013303+00:00`. Beide komen overeen met het serverlog.
 - Het testgesprek staat op
   `https://chatgpt.com/c/6b107f69-aac4-83ed-831e-e400e7a2a6d4`.
-- Pixel-app en Pixel-Voice zijn nog **niet** aangetoond. Daarvoor moet een nieuwe
-  aanroep vanuit de betreffende app/Voice-sessie in het log verschijnen. Het openen
-  van het webgesprek op de telefoon bewijst geen nieuwe toolaanroep.
+- Robbert heeft de Pixel-app getest. De nieuwe aanroep met kanaal `pixel-app`
+  staat in het serverlog met bewijswaarde `F99E2BB1` om `20:35:40 UTC`.
+  Pixel-Voice is nog niet aangetoond.
 - OAuth en toegang tot de echte assistent zijn met deze proef niet getest.
 
 Het actuele tijdelijke HTTPS-endpoint is alleen bedoeld voor deze begeleide
 sessie. Gebruik het niet als productieadres. Het aanmaken van de proefplugin
 heeft geen productieapplicatie of Desktop Commander aangepast.
+
+## Afzonderlijke OAuth-protocolproef
+
+`oauth_server.py` draait los op poort 8789 en biedt uitsluitend
+`test_oauth_connection` met scope `probe:read`. De toestemming geldt voor een
+synthetische testgebruiker. Dit is **geen echte login of productie-autorisatie**;
+sluit hier geen bankgegevens, bestanden of opdrachten op aan.
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:8789 --no-autoupdate
+RA_PROBE_OAUTH_BASE_URL=https://voorbeeld.trycloudflare.com uv run --python 3.14 --with 'mcp==2.3.0' python oauth_server.py
+uv run --python 3.14 --with 'mcp==2.3.0' --with httpx python -m unittest discover -s . -p 'test_oauth.py'
+```
+
+Voer deze commando's uit vanuit deze map. Voeg het HTTPS-adres met `/mcp` toe
+aan ChatGPT met OAuth en dynamische clientregistratie (DCR). De metadata wordt
+automatisch ontdekt; de enige scope is `probe:read`. Geef op het proefscherm
+testtoestemming en laat ChatGPT de tool daadwerkelijk aanroepen. Vergelijk de
+ontvangen proof met `/tmp/robberts-mcp-oauth-calls.jsonl`.
+
+De tien tests controleren onder meer PKCE, eenmalige codes, clientbinding,
+scope- en resourcecontrole, CSRF, vervaldatums, clientsecretcontrole,
+refreshrotatie en intrekking. Browsergedrag wordt daarnaast handmatig getest:
+de referrerpolicy moet de Origin-header behouden en de CSP moet de vaste
+ChatGPT-callbackdomeinen bij formulierredirects toestaan.
+
+Clients, toestemming en tokens staan alleen in het geheugen. Een herstart
+verwijdert dus ook de DCR-client; een reeds gemaakte ChatGPT-plug-in kan dan
+een onbekende client-ID hebben. Maak voor deze tijdelijke proef een nieuwe
+registratie. Voor productie zijn een vaste URL, echte accountlogin, duurzame
+client/grant-opslag, scope-autorisatie en verdere beveiliging nodig.
+
+Access tokens verlopen na 15 minuten, refresh tokens na een uur. De auditregels
+bevatten alleen synthetische testresultaten. Stop na afloop de OAuth-server en
+tunnel en verwijder de tijdelijke koppelingen uit ChatGPT.
+
+### Aangetoonde OAuth-uitkomst, 2 december 2026
+
+- ChatGPT ontdekte de OAuth-metadata en registreerde via DCR een client.
+- De testtoestemming en PKCE-tokenuitwisseling zijn vanuit de browser voltooid.
+- De plug-in **Robberts OAuth-proef 2** heeft vanuit ChatGPT de tool aangeroepen.
+  Zowel ChatGPT als het serverauditlog geven `proof=28E6C3AA`,
+  `server_time=2026-12-02T20:54:23.547728+00:00` en `oauth=true`.
+- Gesprek: https://chatgpt.com/c/6b108579-142c-83ed-a585-d5f0993c2957
+- Pixel met OAuth, Voice en echte gebruikerslogin zijn nog niet aangetoond.
+- Eerdere niet-afgeronde proefregistraties kunnen nog in ChatGPT staan;
+  gebruik alleen **Robberts OAuth-proef 2** voor de volgende proef.
