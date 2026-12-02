@@ -2,7 +2,7 @@
 
 Dit document legt het overeengekomen doelontwerp, de grenzen en de nog uit te voeren stappen vast. Het is geen verklaring dat alles al werkt of op productie staat.
 
-**Statusmoment: 2 december 2026.** De implementatie is in ontwikkeling. Desktop Commander is op verzoek van Robbert voorlopig gepauzeerd als vervolgstap. Een andere agent gaat de MCP-server in `robberts-assistent` bouwen; zie de overdracht onderaan.
+**Bijgesteld ontwerp, 2 december 2026:** Robbert heeft gekozen voor twee aparte OAuth-MCP-koppelingen: één in robberts-assistent voor applicatiefuncties en één in agent-runtime voor AI-/codewerk. Desktop Commander wordt hiervoor niet gebruikt. Claude bouwt niet verder; Codex voert de implementatie uit. De actuele implementatie, rechten en activeringsstappen staan in [mcp-koppeling.md](mcp-koppeling.md). De secties hieronder bewaren het eerdere ontwerp met directe desktopsessies; die routes zijn hierdoor achterhaald en zijn geen instructie om Desktop Commander te activeren.
 
 ## 1. Wat Robbert wil
 

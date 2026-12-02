@@ -1,0 +1,140 @@
+# ChatGPT koppelen aan Robberts assistent
+
+Status 2 december 2026: de echte backendkoppeling is geïmplementeerd; activering
+en de eerste productieaanroep moeten nog worden uitgevoerd. De afzonderlijke
+synthetische proef werkt al via ChatGPT-web, Pixel-app en volgens Robbert via spraak.
+
+## Verdeling
+
+```mermaid
+flowchart LR
+  C[ChatGPT op Pixel of web] -->|OAuth| A[MCP in robberts-assistent]
+  A --> N[Notities]
+  A --> B[Eigen bankgegevens lezen]
+  A --> H[Assistentgesprekken]
+  C -. aparte OAuth-koppeling .-> R[MCP in agent-runtime: nog te bouwen]
+  R -.-> X[Codex of Claude]
+```
+
+Desktop Commander wordt hiervoor niet gebruikt en blijft gepauzeerd. De
+MCP-server start geen Codex/Claude-sessies. Bank- en notitievragen gaan direct
+naar de bestaande applicatieservices, zonder extra assistentmodel. `chat_start`
+is een bewuste opdracht aan het bestaande assistentmodel en kan zijn bestaande
+acties uitvoeren. Het start geen directe codeopdracht.
+
+## Rechten
+
+| Scope | Functies |
+|---|---|
+| `notes:read` | `notes_list`, `notes_read` |
+| `notes:write` | `notes_update`: volledige tekst vervangen met verwachte hash en atomische controle van de gelezen tekst |
+| `bank:read` | `bank_accounts`, `bank_transactions`: bestaande gegevens, begrensd, met laatste synchronisatie; geen betalingen |
+| `chat:read` | `chat_list`, `chat_read`: recente gesprekken en begrensde teksthistorie |
+| `chat:write` | `chat_start`, `chat_result`: bestaande assistentacties zoals notities, reminders, eten en maaier/push; integratiefuncties voor bank/infrastructuur/code staan voor deze beurt uit |
+
+De server is expliciet voor **één ingestelde eigenaar**. Bestaande notities en
+gesprekken zijn applicatiebreed opgeslagen; ze worden niet als multi-user-opslag
+gepresenteerd. De OAuth-identiteit moet de ingestelde eigenaar én een toegestane
+Google-identiteit zijn. Het model kan geen e-mailadres kiezen. BankService
+controleert bovendien de bankeigenaar.
+
+OpenShift-, GitHub- en databaseonderzoek zijn voorbereid in de bestaande
+integratieservice, maar worden in deze eerste MCP-versie nog niet als tools
+aangeboden. Daarvoor moeten de afzonderlijke leesaccounts/RBAC, databronnen en
+kolommen eerst concreet worden ingericht. Agent-runtime-MCP is een afzonderlijke
+volgende stap. De oudere desktop-opdrachtregistratie op deze ontwikkelbranch is
+geen werkende runner en maakt geen deel uit van deze MCP-koppeling.
+
+## Authenticatie
+
+Spring Authorization Server verwerkt authorization-code, PKCE, clientbinding,
+redirectcontrole, tokenverval, refreshrotatie en revocation. De client is vooraf
+geregistreerd; openbare dynamische clientregistratie staat uit. Alleen de exacte
+ChatGPT-callback wordt geaccepteerd. De enige resource is de eigen `/mcp`-URL;
+opgegeven andere resources worden geweigerd en access tokens krijgen die vaste
+audience. Gewone app-/desktop-/AI-tokens zijn geen MCP-token.
+
+Google-login gebruikt de bestaande verificatie en allowlist, aangevuld met een
+eenmalige nonce, CSRF, Origin-controle en sessierotatie. Iedere nieuwe verbinding
+toont een Nederlands toestemmingsscherm. Een access token geldt tien minuten;
+refresh tokens roteren en de volledige grant heeft een vaste eindtijd van zeven
+dagen. Daarna opnieuw koppelen. Meer → ChatGPT-toegang toont actieve grants en
+kan ze verwijderen, waardoor zowel access als refresh onbruikbaar worden.
+Een al gestarte assistentbeurt wordt door intrekken niet teruggedraaid.
+
+Firestore bewaart OAuth-staat met AES-256-GCM; tokenindexen bevatten alleen hashes.
+Een revisiecheck in een Firestore-transactie voorkomt dat twee gelijktijdige
+code-/refreshuitwisselingen elkaars wijzigingen overschrijven. De encryptiesleutel
+staat afzonderlijk in de deploymentsecret. De geauthenticeerde serverstaat bevat
+Java-serialisatie van Spring Security-objecten met een begrensd klassenfilter.
+Een incompatibele frameworkupgrade of sleutelrotatie vereist opnieuw koppelen;
+beschadigde staat geeft geen toegang. Configureer Firestore TTL voor `expiresAt`
+op `mcp-oauth-state` en `mcp-oauth-index`; vervallen records worden ook zonder
+TTL al geweigerd, maar TTL verzorgt de fysieke opruiming.
+
+De browserlogin heeft een kortlevende HttpSession. Bij herstart of wisseling van
+pod tijdens login moet die flow opnieuw worden gestart. Bestaande afgeronde
+grants staan in Firestore en blijven bruikbaar. De huidige deployment heeft één
+replica; voor meerdere replica's is gedeelde login-sessieopslag nodig.
+
+## Configuratie en activering
+
+Zonder `RA_MCP_ENABLED=true` staan de MCP- en logincontrollers uit. Bestaande
+app-API's blijven hun AuthService-controle houden. Bij activering zijn verplicht:
+
+| Variabele | Waarde |
+|---|---|
+| `RA_MCP_PUBLIC_URL` | `https://robberts-assistent.vdzonsoftware.nl` (zonder pad) |
+| `RA_MCP_OWNER` | Bestaand toegestaan Google-e-mailadres van de eigenaar |
+| `RA_MCP_CLIENT_SECRET_HASH` | `{bcrypt}` gevolgd door de BCrypt-hash van een nieuw, willekeurig clientgeheim |
+| `RA_MCP_CALLBACK_URL` | Exacte HTTPS-callback die ChatGPT in zijn MCP-formulier toont |
+| `RA_MCP_STORAGE_KEY` | Base64 van 32 cryptografisch willekeurige bytes |
+
+Daarnaast moet de bestaande Firestore-configuratie actief zijn. Preview-login
+met overgeslagen Google-auth is expliciet niet toegestaan. Geen productiekeys
+naar previews of Agent Runtime-jobs kopiëren.
+
+`uv run tools/setup-mcp-secret.py --owner <eigenaar> --callback <ChatGPT-callback>`
+maakt de afzonderlijke `deploy/base/sealed-secret-mcp.yaml`, zonder Reflector-
+annotaties. Het ruwe clientgeheim staat alleen in het genegeerde lokale bestand
+`.keys/mcp-chatgpt-client.env` met modus 0600. De productiepatch verwijst naar de
+aparte secret; de previewoverlay verwijdert die SealedSecret en zet MCP expliciet
+uit. Het script past zelf niets toe in het cluster en hergebruikt bij herhaling
+dezelfde sleutels; het roteert ze niet stilzwijgend.
+
+De frontend-nginx proxy't `/mcp`, `/mcp/*`, `/oauth2/*` en de twee OAuth
+well-known-paden naar de backend. MCP/OAuth-request-URL's worden daar niet
+gelogd. Gebruik uitsluitend HTTPS en een vaste hostname. Google moet de bestaande
+frontend-origin voor zijn client toestaan; een tijdelijke tunnel is hiervoor geen
+vervanging.
+
+Voeg in ChatGPT een eigen MCP-server toe met:
+
+- URL: `https://robberts-assistent.vdzonsoftware.nl/mcp`
+- OAuth-client-ID: `robberts-assistent-chatgpt`
+- Clientgeheim: het nieuwe ruwe geheim (alleen aan ChatGPT geven; backend bewaart de hash).
+- Registratie: eigen OAuth-client; authenticatie `client_secret_basic` of `client_secret_post`.
+- Begin met `notes:read` en `bank:read`; voeg schrijven of assistentopdrachten bewust toe.
+
+Controleer de callback vóór het activeren, meld als eigenaar bij Google aan en
+kies de rechten. Test eerst een notitielijst of de eigen rekeningen. Een schrijfactie
+is een afzonderlijk expliciet verzoek. Verifieer na intrekken dat oude tokens
+401 krijgen. Herhaal de proef vanaf Pixel en spraak.
+
+`chat_start` geeft direct een job-id; gebruik daarna `chat_result`. Start dezelfde
+opdracht niet opnieuw bij vertraging. Jobs zelf staan zoals in de bestaande app
+in het geheugen en kunnen bij herstart verdwijnen; gesprekken blijven bewaard.
+Controleer in dat geval het gesprek vóór een herhaling. Foto's en geheugenbeheer
+worden niet als MCP-tools aangeboden.
+
+## Validatie
+
+De nieuwe tests controleren de OAuth-keten tot een echte notitiefunctie, scope-
+en tokenisolatie, verkeerde clientcredentials, PKCE/codehergebruik, refreshrotatie,
+intrekken, login-CSRF/Origin/nonce/eigenaar, notitieconflicten, versleuteling,
+opslagherstel en gelijktijdige staatwijzigingen. Tests gebruiken synthetische
+gegevens en de in-memory implementatie van hetzelfde transactionele opslagcontract.
+Ze bewijzen nog geen productie-Firestore-transactie of echte Google-browserlogin.
+
+Backend: `mvn test` vanuit `robberts-assistent-backend`. Frontend: `flutter analyze`.
+Leg de concrete productie-/Pixel-uitkomsten hieronder vast zodra die zijn getest.

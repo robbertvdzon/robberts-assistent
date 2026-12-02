@@ -6,6 +6,15 @@ resources:
 patches:
 - target:
     kind: SealedSecret
+    name: robberts-assistent-mcp
+  patch: |-
+    $patch: delete
+    apiVersion: bitnami.com/v1alpha1
+    kind: SealedSecret
+    metadata:
+      name: robberts-assistent-mcp
+- target:
+    kind: SealedSecret
     name: robberts-assistent-secrets
   patch: "$patch: delete\napiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n\
     \  name: robberts-assistent-secrets"
@@ -48,3 +57,4 @@ patches:
     metadata:
       name: robberts-assistent-banking
 - path: banking-disabled-patch.yaml
+- path: mcp-disabled-patch.yaml

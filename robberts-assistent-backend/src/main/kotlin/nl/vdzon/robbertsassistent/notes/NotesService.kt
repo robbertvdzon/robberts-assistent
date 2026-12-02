@@ -115,6 +115,17 @@ class NotesService(
         return saved
     }
 
+    /** MCP levert de gelezen tekstversie mee; nooit stilzwijgend een nieuwere versie overschrijven. */
+    fun updateIfUnchanged(documentId: String, expectedText: String, text: String): String {
+        document(documentId)
+        if (!repository.updateTextIfUnchanged(documentId, expectedText, text)) {
+            throw NoteDocumentConflictException("Notitie is gewijzigd. Lees opnieuw en pas de nieuwe versie aan.")
+        }
+        if (text != expectedText) runCatching { repository.addVersion(documentId, text, now()) }
+            .onFailure { logger.warn("Bewaren van notitie-versie mislukt") }
+        return text
+    }
+
     /** De nieuwste versies van [documentId] (nieuwste eerst), begrensd op [MAX_VERSIONS]. */
     fun versions(documentId: String, limit: Int = MAX_VERSIONS): List<NoteVersion> {
         document(documentId)

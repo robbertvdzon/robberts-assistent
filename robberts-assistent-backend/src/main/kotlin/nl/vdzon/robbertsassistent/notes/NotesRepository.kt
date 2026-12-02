@@ -29,6 +29,9 @@ interface NotesRepository {
     /** Schrijft de tekst van [id] weg en geeft de opgeslagen tekst terug. */
     fun updateText(id: String, text: String): String
 
+    /** Atomische controle tegen overschrijven van wijzigingen sinds het lezen. */
+    fun updateTextIfUnchanged(id: String, expectedText: String, text: String): Boolean
+
     /**
      * Maakt het standaarddocument ([DEFAULT_DOCUMENT_ID]) aan met [title], mét behoud van de
      * tekst die er al stond en zónder de subcollectie `versions` aan te raken. Alleen aan te
@@ -90,6 +93,13 @@ class InMemoryNotesRepository(private val legacyText: String = "") : NotesReposi
     override fun updateText(id: String, text: String): String = synchronized(lock) {
         documents[id]?.let { documents[id] = it.copy(text = text) }
         text
+    }
+
+    override fun updateTextIfUnchanged(id: String, expectedText: String, text: String): Boolean = synchronized(lock) {
+        val current = documents[id] ?: return@synchronized false
+        if (current.text != expectedText) return@synchronized false
+        documents[id] = current.copy(text = text)
+        true
     }
 
     override fun createDefaultDocument(title: String): NoteDocument = synchronized(lock) {

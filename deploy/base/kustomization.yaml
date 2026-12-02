@@ -1,5 +1,6 @@
 namespace: robberts-assistent
 resources:
+- sealed-secret-mcp.yaml
 - sealed-secret-banking.yaml
 - sealed-secret-robberts-assistent.yaml
 - robberts-assistent-backend-serviceaccount.yaml

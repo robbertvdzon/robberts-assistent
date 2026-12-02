@@ -22,6 +22,9 @@ spec:
           envFrom:
             - secretRef:
                 name: robberts-assistent-secrets
+            - secretRef:
+                name: robberts-assistent-mcp
+                optional: true
           ports:
             - name: http
               containerPort: 8080

@@ -10,5 +10,12 @@ spring:
       max-request-size: 60MB
 server:
   port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 10m
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
   error:
     include-message: always
