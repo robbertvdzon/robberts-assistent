@@ -1,10 +1,12 @@
 # ChatGPT koppelen aan Robberts assistent
 
-Status 2 december 2026: de echte backendkoppeling staat in productie (image
-`sha-243bac2`). De OAuth-metadata is extern bereikbaar; een anonieme MCP-aanroep
-krijgt 401 met de juiste OAuth-challenge. ChatGPT heeft de echte metadata en
-scopes gevonden. De eerste aangemelde productieaanroep wacht nog op Robberts
-Google-login en toestemming. De afzonderlijke
+Status 2 december 2026: de echte backendkoppeling staat in productie (actuele
+loginfix in image `sha-50cd65d`). De OAuth-metadata is extern bereikbaar; een
+anonieme MCP-aanroep krijgt 401 met de juiste OAuth-challenge. De Google-login
+met het door Robbert gekozen account is doorlopen. Robbert bevestigde dat de
+koppeling werkt; het backendlog bevat echte aanroepen van `bank_transactions`,
+`notes_list` en `notes_read`. Er zijn geen bank- of notitie-inhouden in dit
+document opgenomen. De afzonderlijke
 synthetische proef werkt al via ChatGPT-web, Pixel-app en volgens Robbert via spraak.
 
 ## Verdeling
