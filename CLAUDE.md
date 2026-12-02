@@ -109,6 +109,7 @@ fallback (zie §5).
 | `notifier` | `Notifier`-port; `TelegramNotifier` (echt) of `LoggingNotifier` (fallback). |
 | `push` | `PushService.sendToAll(title, body, data)`: FCM-push naar alle geregistreerde tokens (`FcmTokenStore`), no-op zonder Firebase/tokens; `data` gaat als extra FCM-data-payload mee (bv. `"type" to "briefing"`) zodat de app op basis daarvan kan deep-linken. `PushController` (token-registratie), `FcmCouplingProbe`. |
 | `applaunch` | **App-start-logging** (SF-1704, diagnostisch): `AppLaunch` (+ enum `AppLaunchSource` `ASSISTANT/LAUNCHER/OTHER/UNKNOWN`), `AppLaunchRepository`-poort met `FirestoreAppLaunchRepository` (collectie `app-launches`) / `InMemoryAppLaunchRepository` via `AppLaunchStoreConfig` — exact het patroon van `watches/WatchStoreConfig`, in-memory fallback zonder Firebase. `AppLaunchService` bepaalt zélf `id` (UUID) en `at` (`Instant.now()`, clienttijd wordt niet vertrouwd), geeft `recent(limit = 50)` nieuwste eerst terug (begrensd op `MAX_LIMIT = 200`) en ruimt bij elke opslag best-effort alles ouder dan 30 dagen op (`runCatching` + `logger.warn`; een falende opschoning laat het opslaan niet mislukken). Per opgeslagen launch gaat er precies één slf4j-INFO-regel uit, op één regel: `APP_LAUNCH source=… platform=… referrer=… action=… categories=a,b extras=k=v;k=v` (ontbrekend = `null`, leeg = lege waarde, newlines → spatie), uit te lezen met `oc logs deploy/robberts-assistent-backend -n robberts-assistent \| grep APP_LAUNCH` — dát is bewust de enige uitleesweg, er is geen app-scherm voor. `AppLaunchController`: `POST /api/v1/app-launches` + `GET /api/v1/app-launches?limit=50`, beide achter `authService.requireAuthorization(...)`; een onbekende/ontbrekende `source` wordt `UNKNOWN` (geen 400), een leeg `platform` wordt `onbekend`. De module gebruikt alleen `auth` en `firebase`. |
+| `facturatie` | `FacturatieClient`: facturen van alle gebruikers uit de facturatie-app (cluster-intern, gedeeld geheim `RA_FACTURATIE_TOKEN`); `StubFacturatieClient` zonder geheim. `GET /api/v1/facturatie/invoices`; app: Meer → Facturen. De andere richting (bijschrijvingen voor de facturatie-app) zit in `banking/BankInternalController`. |
 | `couplings` | `CouplingProbe`-SPI + `CouplingsService`: elke module registreert een `@Component` die `CouplingProbe` implementeert (id/naam/omschrijving/configured/mode/test); Spring injecteert automatisch `List<CouplingProbe>`. Voedt het "Koppelingen"-scherm in de app — een nieuwe koppeling toevoegen betekent alleen een nieuwe `CouplingProbe`-implementatie in de eigen module, geen wijziging hier of in de app. |
 | `nightlychecks` | `NightlyCheck`-SPI + `NightlyCheckScheduler`/`NightlyChecksService`: net als `couplings`, maar voor achtergrondchecks — elke module registreert een `@Component` met een eigen cron-schema; resultaten (met historie) in Firestore/in-memory. Voedt de "Nachtchecks"-tab in de app + `summary.SummaryService` (dat endpoint heeft sinds de Morgen-briefing (SF-1163) geen app-consument meer, zie de `summary`-rij hieronder). Sinds SF-1164 heeft de Morgen-briefing ook een eigen, live (niet nachtelijk-historisch) systeem-checkrapport, zie de `briefing`-rij (`SystemStatusSectionProvider`) — dat gebruikt bewust een live check i.p.v. `NightlyCheckRepository`-historie. Zie `docs/nightly-checks.md`. |
 
@@ -180,6 +181,19 @@ betaling") blijven bij een nieuwe export staan. Opslag: record `invoices` in de 
 /api/v1/banking/invoices`, `POST .../import` (`content` = base64), `PUT .../{nummer}` (`action`
 `PAID`/`REJECT`/`RESET`). De rekening waarop deze facturen betaald worden is nog niet gekoppeld;
 tot die tijd staat alles open.
+
+**Koppeling met de facturatie-app** (2 dec 2026): de losse app `facturatie`
+(`git/facturatie`, https://facturatie.vdzonsoftware.nl) vervangt Rompslomp. Twee richtingen, beide
+cluster-intern met hetzelfde gedeelde geheim in de header `X-Service-Token` (`RA_FACTURATIE_TOKEN`
+hier, `FACT_SERVICE_TOKEN` daar; zonder geheim staat alles dicht) en beide alleen-lezen:
+(1) `banking/BankInternalController` geeft de facturatie-app de gekoppelde rekeningen en de
+bijschrijvingen per rekening (`GET /api/v1/internal/banking/accounts` en `.../credits?iban=&from=`),
+waarmee die app zelf bepaalt of een factuur betaald is; (2) de module `facturatie`
+(`FacturatieClient`, stub zonder geheim, `FacturatieCouplingProbe`) haalt de facturen van alle
+gebruikers op (`RA_FACTURATIE_URL`, standaard `http://facturatie-backend.facturatie`) en toont ze
+via `GET /api/v1/facturatie/invoices` in Meer → Facturen (`lib/invoices_screen.dart`). De
+frontend-nginx geeft `/api/v1/internal/` niet door (404). De oudere factuurcontrole op basis van
+een Rompslomp-export (tab Facturen in Bankzaken) bestaat nog, maar is hiermee overbodig.
 
 ## 5. Koppelingen + het stub/fallback-patroon
 

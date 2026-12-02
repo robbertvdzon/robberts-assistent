@@ -7,6 +7,7 @@ import 'banking_screen.dart';
 import 'couplings_screen.dart';
 import 'garden_screen.dart';
 import 'health_check_screen.dart';
+import 'invoices_screen.dart';
 import 'jobs_screen.dart';
 import 'memory_screen.dart';
 import 'nightly_checks_screen.dart';
@@ -25,6 +26,7 @@ class MoreScreen extends StatelessWidget {
     'meldingen',
     'notities',
     'bankzaken',
+    'facturen',
     'moestuin',
     'health',
     'zoekopdrachten',
@@ -56,6 +58,7 @@ class MoreScreen extends StatelessWidget {
       initialYear: int.tryParse(location?.queryParameters['year'] ?? ''),
       onLocationChanged: onBankLocationChanged,
     ),
+    'facturen' => InvoicesScreen(api: api),
     'moestuin' => GardenScreen(api: api),
     'health' => HealthCheckScreen(api: api),
     'zoekopdrachten' => WatchesScreen(api: api),
@@ -96,6 +99,12 @@ class MoreScreen extends StatelessWidget {
       ('health', Icons.health_and_safety_outlined, 'Health check', null),
       ('zoekopdrachten', Icons.travel_explore_outlined, 'Zoekopdrachten', null),
       ('vacatures', Icons.work_outline, 'Vacatures', null),
+      (
+        'facturen',
+        Icons.receipt_long_outlined,
+        'Facturen',
+        'Verkoopfacturen van alle gebruikers uit de facturatie-app',
+      ),
       ('koppelingen', Icons.hub_outlined, 'Koppelingen', null),
       ('nachtchecks', Icons.checklist_outlined, 'Nachtchecks', null),
       ('geheugen', Icons.psychology_outlined, 'Geheugen', null),
