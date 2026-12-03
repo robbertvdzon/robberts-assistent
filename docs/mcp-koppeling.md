@@ -17,7 +17,7 @@ flowchart LR
   A --> N[Notities]
   A --> B[Eigen bankgegevens lezen]
   A --> H[Assistentgesprekken]
-  C -. aparte OAuth-koppeling .-> R[MCP in agent-runtime: koppeling in voorbereiding]
+  C -. aparte OAuth-koppeling .-> R[MCP in agent-runtime]
   R -.-> X[Codex of Claude]
 ```
 
@@ -55,7 +55,10 @@ kolommen eerst concreet worden ingericht. De afzonderlijke Agent-runtime-MCP is 
 in [PR 9](https://github.com/robbertvdzon/agent-runtime/pull/9): vaste tenant, eigen OAuth,
 Codex/Claude-opdrachten en codewerk met een eigen werkbranch en repositorycontroles.
 Alle 127 Runtime-tests slagen; de nieuwe worker is op macbook-server geïnstalleerd en online.
-De echte ChatGPT-verbinding van die tweede server moet nog worden afgerond. Zie de
+Op 3 december 2026 is ook die tweede ChatGPT-verbinding bevestigd met de drie agent-scopes.
+ChatGPT startte succesvol één Codex- en één Claude-opdracht en haalde hun echte resultaten op;
+beide Runtime-jobs eindigden als `SUCCEEDED`. De tests gebruikten geen repository of persoonlijke
+gegevens. Live codepublicatie en Pixel-spraak met de tweede koppeling zijn hiermee niet getest. Zie de
 [Runtime-documentatie](https://github.com/robbertvdzon/agent-runtime/blob/main/docs/mcp-koppeling.md).
 De huidige assistentverbinding is met `notes:read` en `bank:read` getest; de overige
 scopes vereisen hun eigen toestemming. De oudere desktop-opdrachtregistratie is
