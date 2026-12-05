@@ -18,7 +18,7 @@ class McpSettings(env: Environment, secrets: AppSecrets) {
     val clientSecretHash = env.getRequiredProperty("RA_MCP_CLIENT_SECRET_HASH")
     val callback = env.getRequiredProperty("RA_MCP_CALLBACK_URL")
     val storageKey = Base64.getDecoder().decode(env.getRequiredProperty("RA_MCP_STORAGE_KEY"))
-    val scopes = setOf("notes:read", "notes:write", "bank:read", "chat:read", "chat:write")
+    val scopes = McpScopes.descriptions.keys
     init {
         val uri = URI(base)
         require(uri.scheme == "https" && uri.host != null && uri.rawPath.orEmpty().isEmpty() && uri.rawQuery == null && uri.rawUserInfo == null && uri.rawFragment == null)

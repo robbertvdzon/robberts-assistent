@@ -1,5 +1,9 @@
 # ChatGPT koppelen aan Robberts assistent
 
+> Nieuw ontwerpvoorstel van 5 december 2026: één MCP-ingang plus native UI-sessies via
+> beveiligde REST. Zie [onderzoek en volledige bedieningsmatrix](bediening-en-native-sessies-2026-12-05.md).
+> De tekst hieronder beschrijft de bestaande, nog actieve MCP-implementatie.
+
 Status 2 december 2026: de echte backendkoppeling staat in productie (actuele
 loginfix in image `sha-50cd65d`). De OAuth-metadata is extern bereikbaar; een
 anonieme MCP-aanroep krijgt 401 met de juiste OAuth-challenge. De Google-login

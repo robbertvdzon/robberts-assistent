@@ -66,6 +66,8 @@ interface GardenPlanRepository {
     fun findBed(id: String): GardenBed?
     fun saveBed(bed: GardenBed): GardenBed
     fun deleteBed(id: String)
+    fun appendEntry(bedId: String, entry: BedEntry): GardenBed
+    fun mutateBed(bedId: String, change: (GardenBed) -> GardenBed): GardenBed
 }
 
 class InMemoryGardenPlanRepository : GardenPlanRepository {
@@ -81,6 +83,13 @@ class InMemoryGardenPlanRepository : GardenPlanRepository {
     override fun beds() = beds.values.toList()
     override fun findBed(id: String) = beds[id]
     override fun saveBed(bed: GardenBed) = bed.also { beds[it.id] = it }
+    override fun appendEntry(bedId: String, entry: BedEntry): GardenBed = beds.compute(bedId) { _, old ->
+        val bed = old ?: throw BedNotFoundException(bedId)
+        bed.copy(entries = bed.entries + entry)
+    }!!
+    override fun mutateBed(bedId: String, change: (GardenBed) -> GardenBed): GardenBed = beds.compute(bedId) { _, old ->
+        change(old ?: throw BedNotFoundException(bedId)).also { require(it.id == bedId) }
+    }!!
     override fun deleteBed(id: String) {
         beds.remove(id)
     }
@@ -127,6 +136,26 @@ class FirestoreGardenPlanRepository(private val firestore: Firestore) : GardenPl
         ).get()
         return bed
     }
+
+    override fun appendEntry(bedId: String, entry: BedEntry): GardenBed = firestore.runTransaction { tx ->
+        val ref = bedCollection.document(bedId)
+        val snapshot = tx.get(ref).get()
+        if (!snapshot.exists()) throw BedNotFoundException(bedId)
+        val bed = snapshot.toBed()
+        val saved = bed.copy(entries = bed.entries + entry)
+        tx.update(ref, "entries", saved.entries.map { e -> mapOf("id" to e.id, "date" to e.date.toString(),
+            "text" to e.text, "photoIds" to e.photoIds, "createdAt" to e.createdAt.toEpochMilli()) })
+        saved
+    }.get()
+
+    override fun mutateBed(bedId: String, change: (GardenBed) -> GardenBed): GardenBed = firestore.runTransaction { tx ->
+        val ref = bedCollection.document(bedId); val snapshot = tx.get(ref).get()
+        if (!snapshot.exists()) throw BedNotFoundException(bedId)
+        val saved = change(snapshot.toBed()).also { require(it.id == bedId) }
+        tx.set(ref, mapOf("name" to saved.name, "x" to saved.x, "y" to saved.y, "width" to saved.width, "height" to saved.height,
+            "entries" to saved.entries.map { e -> mapOf("id" to e.id, "date" to e.date.toString(), "text" to e.text, "photoIds" to e.photoIds, "createdAt" to e.createdAt.toEpochMilli()) }))
+        saved
+    }.get()
 
     override fun deleteBed(id: String) {
         bedCollection.document(id).delete().get()
@@ -182,6 +211,8 @@ class GardenPlanStoreConfig {
 @Service
 class GardenPlanService(private val repository: GardenPlanRepository, private val photos: PhotoStorage) {
 
+    val persistent: Boolean get() = repository is FirestoreGardenPlanRepository && photos is FirebaseStoragePhotoStorage
+
     fun plan(): GardenPlan = repository.plan()
 
     fun beds(): List<GardenBed> = repository.beds().sortedBy { it.name.lowercase() }
@@ -199,7 +230,7 @@ class GardenPlanService(private val repository: GardenPlanRepository, private va
         repository.saveBed(placed(GardenBed(UUID.randomUUID().toString(), cleanName(name), x, y, width, height)))
 
     fun updateBed(id: String, name: String, x: Double, y: Double, width: Double, height: Double): GardenBed =
-        repository.saveBed(placed(bed(id).copy(name = cleanName(name), x = x, y = y, width = width, height = height)))
+        repository.mutateBed(id) { current -> placed(current.copy(name = cleanName(name), x = x, y = y, width = width, height = height)) }
 
     fun deleteBed(id: String) = repository.deleteBed(id)
 
@@ -213,12 +244,11 @@ class GardenPlanService(private val repository: GardenPlanRepository, private va
             photoIds = uploads.map { photos.store(it.bytes, it.contentType) },
             createdAt = Instant.now(),
         )
-        return repository.saveBed(bed.copy(entries = bed.entries + entry))
+        return repository.appendEntry(bedId, entry)
     }
 
     fun deleteEntry(bedId: String, entryId: String): GardenBed {
-        val bed = bed(bedId)
-        return repository.saveBed(bed.copy(entries = bed.entries.filterNot { it.id == entryId }))
+        return repository.mutateBed(bedId) { current -> current.copy(entries = current.entries.filterNot { it.id == entryId }) }
     }
 
     /**

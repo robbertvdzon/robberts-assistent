@@ -31,6 +31,10 @@ class BriefingService(
     private val healthProviders = providers.filterIsInstance<SystemStatusSectionProvider>()
     private val upcomingProviders = providers.filterNot { it is SystemStatusSectionProvider }
 
+    /** Rechtstreekse MCP-leestoegang start nooit ongemerkt een briefing-model. */
+    fun cachedUpcoming(): BriefingResponse? = upcomingCache.current()
+    fun cachedHealth(): BriefingResponse? = healthCache.current()
+
     fun currentUpcoming(): BriefingResponse = upcomingCache.current() ?: buildFresh(upcomingProviders)
 
     fun refreshUpcoming(): BriefingResponse {

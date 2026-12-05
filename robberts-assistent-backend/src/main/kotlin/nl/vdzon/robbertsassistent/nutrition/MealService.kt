@@ -150,6 +150,14 @@ class MealService(
 
     fun get(id: String): Meal = expireIfStuck(meals.findById(id) ?: throw MealNotFoundException(id))
 
+    /** Zuivere MCP-lezing: een vastgelopen analyse niet tijdens een leesactie wijzigen. */
+    fun snapshot(id: String): Meal = meals.findById(id) ?: throw MealNotFoundException(id)
+
+    fun daySnapshot(date: LocalDate): NutritionDay {
+        val selected = meals.findBetween(date.atStartOfDay(ZONE).toInstant(), date.plusDays(1).atStartOfDay(ZONE).toInstant())
+        return NutritionDay(date, selected, NutritionTotals.of(selected))
+    }
+
     fun delete(id: String) {
         val meal = meals.findById(id) ?: return
         meals.delete(id)

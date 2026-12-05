@@ -93,9 +93,7 @@ google.accounts.id.renderButton(document.getElementById('google'),{theme:'outlin
         if (scopes.isEmpty() || scopes.any { it !in settings.scopes }) throw ResponseStatusException(HttpStatus.BAD_REQUEST)
         response.setHeader("Cache-Control", "no-store")
         response.setHeader("Referrer-Policy", "no-referrer")
-        val descriptions = mapOf("notes:read" to "Notities lezen", "notes:write" to "Notitietekst wijzigen op jouw verzoek (met versiecontrole)",
-            "bank:read" to "Jouw gekoppelde bankrekeningen, saldi en transacties lezen; geen betalingen",
-            "chat:read" to "Assistentgesprekken lezen", "chat:write" to "Opdrachten aan de assistent geven. Die kan o.a. notities, reminders, eten en maaier/pushacties uitvoeren. Geen bank-, infrastructuur- of codefuncties.")
+        val descriptions = McpScopes.descriptions
         val checkboxes = scopes.joinToString("") { "<p><label><input type=checkbox name=scope value=\"${htmlEscape(it)}\" checked>${htmlEscape(descriptions.getValue(it))}</label></p>" }
         return """<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Toestemming voor ChatGPT</title></head>
 <body><main><h1>ChatGPT toegang geven tot Robberts assistent</h1><p>Kies wat ChatGPT mag doen. De resultaten kunnen in je ChatGPT-gesprek terechtkomen.</p>

@@ -42,6 +42,8 @@ data class FactoryMyActionsResult(
  * anders [StubSoftwareFactoryClient].
  */
 interface SoftwareFactoryClient {
+    val configured: Boolean get() = false
+    fun request(method: String, path: String, body: com.fasterxml.jackson.databind.JsonNode? = null): com.fasterxml.jackson.databind.JsonNode = error("Software Factory niet aangesloten")
     fun stories(): FactoryStoriesResult
     fun myActions(): FactoryMyActionsResult
 }

@@ -1,0 +1,20 @@
+# Productiecertificaten worden nooit in previewpods gemount.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robberts-assistent-backend
+spec:
+  template:
+    spec:
+      containers:
+      - name: app
+        volumeMounts:
+        - name: native-client
+          $patch: delete
+        - name: internal-api-ca
+          $patch: delete
+      volumes:
+      - name: native-client
+        $patch: delete
+      - name: internal-api-ca
+        $patch: delete

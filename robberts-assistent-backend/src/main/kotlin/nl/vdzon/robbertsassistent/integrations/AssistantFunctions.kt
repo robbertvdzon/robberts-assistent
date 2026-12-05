@@ -45,11 +45,11 @@ class AssistantFunctions(private val reads: ReadOnlyOperations, private val task
             "Nieuwe codeopdrachten wijzigen alleen het genoemde project. Niet automatisch publiceren of productie aanpassen.",
             "Bekende repo's ontbreken mogelijk nog op een machine: meld dit, verzin geen resultaat.",
             if (desktopEnabled) "Een onbekende losse native sessie is niet automatisch geregistreerd."
-            else "Codeopdrachten zijn hier nog niet beschikbaar; hiervoor volgt de afzonderlijke MCP-koppeling in agent-runtime. Meld geen gestarte Codex/Claude-opdracht zonder werkelijk uitvoeringsbewijs.")
+            else "Codeopdrachten lopen via de rechtstreekse sessions-acties in discoverDirectActions; de oude desktopsessiequeue is niet de nieuwe route. Meld geen gestarte Codex/Claude-opdracht zonder werkelijk uitvoeringsbewijs.")
     )
     fun execute(access: AssistantAccess, request: FunctionRequest): Any {
         require(access.integrationAllowed && access.identity.isNotBlank()) { "Deze verbinding heeft geen integratierechten" }
-        require(desktopEnabled || !request.action.startsWith("sessions.")) { "Directe desktopsessies zijn niet geactiveerd; codewerk volgt via agent-runtime" }
+        require(desktopEnabled || !request.action.startsWith("sessions.")) { "Deze oude desktopsessieroute is niet actief; gebruik de rechtstreekse native sessions-acties" }
         if (request.action == "capabilities") return capabilities()
         require(!secrets.previewSkipGoogleAuth || request.action.startsWith("sessions.")) { "Productieonderzoek is niet beschikbaar in een publieke preview" }
         access.sensitive = true // Geen AI-titel of automatische geheugenupdate na deze tooluitkomst.

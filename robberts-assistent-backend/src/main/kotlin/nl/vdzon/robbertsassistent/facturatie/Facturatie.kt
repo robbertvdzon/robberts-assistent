@@ -37,6 +37,7 @@ data class FacturatieInvoice(
     val paidOn: String?,
     /** Open en al twee maanden of langer oud. */
     val late: Boolean,
+    val id: String = "",
 )
 
 data class FacturatieOverview(val configured: Boolean, val invoices: List<FacturatieInvoice>, val error: String? = null,
@@ -46,6 +47,8 @@ data class FacturatieOverview(val configured: Boolean, val invoices: List<Factur
 interface FacturatieClient {
     val configured: Boolean
     fun invoices(): List<FacturatieInvoice>
+    fun snapshot(owners: Set<String>): List<FacturatieInvoice> = error("Zuiver lezen niet beschikbaar")
+    fun detail(owner: String, id: String): com.fasterxml.jackson.databind.JsonNode = error("Factuurdetails niet beschikbaar")
 }
 
 class StubFacturatieClient : FacturatieClient {
@@ -54,16 +57,22 @@ class StubFacturatieClient : FacturatieClient {
 }
 
 /** Praat cluster-intern met de facturatie-backend; het gedeelde geheim gaat mee in `X-Service-Token`. */
-class HttpFacturatieClient(private val baseUrl: String, private val token: String, private val mapper: ObjectMapper) : FacturatieClient {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+class HttpFacturatieClient(private val baseUrl: String, private val token: String, private val mapper: ObjectMapper,
+    private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()) : FacturatieClient {
     override val configured = true
 
-    override fun invoices(): List<FacturatieInvoice> {
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/api/v1/internal/invoices")).timeout(Duration.ofSeconds(30))
-            .header("X-Service-Token", token).GET().build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        check(response.statusCode() == 200) { "facturatie gaf status ${response.statusCode()}" }
-        return mapper.readTree(response.body()).path("invoices").map {
+    override fun invoices(): List<FacturatieInvoice> = fetch("/api/v1/internal/invoices")
+    override fun snapshot(owners: Set<String>): List<FacturatieInvoice> {
+        require(owners.isNotEmpty() && owners.size <= 20)
+        val query = owners.sorted().joinToString("&") { "owner=" + java.net.URLEncoder.encode(it, java.nio.charset.StandardCharsets.UTF_8) }
+        return fetch("/api/v1/internal/invoices/snapshot?includeDrafts=true&$query")
+    }
+    override fun detail(owner: String,id: String): com.fasterxml.jackson.databind.JsonNode {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && owner.isNotBlank())
+        return read("/api/v1/internal/invoices/$id/snapshot?owner="+java.net.URLEncoder.encode(owner,java.nio.charset.StandardCharsets.UTF_8))
+    }
+    private fun fetch(path: String): List<FacturatieInvoice> {
+        return read(path).path("invoices").map {
             FacturatieInvoice(
                 owner = it.path("owner").asText(), company = it.path("company").asText(),
                 number = it.path("number").takeIf { n -> !n.isNull && !n.isMissingNode }?.asText(),
@@ -71,9 +80,18 @@ class HttpFacturatieClient(private val baseUrl: String, private val token: Strin
                 description = it.path("description").asText(), totalExcl = BigDecimal(it.path("totalExcl").asText("0")),
                 totalIncl = BigDecimal(it.path("totalIncl").asText("0")), status = it.path("status").asText(),
                 statusReason = it.path("statusReason").asText(),
-                paidOn = it.path("paidOn").takeIf { n -> !n.isNull && !n.isMissingNode }?.asText(), late = it.path("late").asBoolean(),
+                paidOn = it.path("paidOn").takeIf { n -> !n.isNull && !n.isMissingNode }?.asText(), late = it.path("late").asBoolean(),id=it.path("id").asText(),
             )
         }
+    }
+    private fun read(path: String): com.fasterxml.jackson.databind.JsonNode {
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl$path")).timeout(Duration.ofSeconds(30))
+            .header("X-Service-Token", token).GET().build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+        val bytes = response.body().use { it.readNBytes(2_000_001) }
+        require(bytes.size <= 2_000_000) { "Factuuroverzicht te groot" }
+        check(response.statusCode() == 200) { "facturatie gaf status ${response.statusCode()}" }
+        return mapper.readTree(bytes)
     }
 }
 
@@ -85,10 +103,14 @@ class FacturatieConfig {
         @Value("\${RA_FACTURATIE_URL:http://facturatie-backend.facturatie}") url: String,
         mapper: ObjectMapper,
         secrets: AppSecrets,
+        transport: nl.vdzon.robbertsassistent.apitransport.ApiHttpTransport,
     ): FacturatieClient =
         // Previews slaan de login over en zijn van buitenaf bereikbaar: daar nooit echte facturen tonen,
         // ook al wordt het geheim er door Reflector naartoe gekopieerd.
-        if (token.length >= 32 && !secrets.previewSkipGoogleAuth) HttpFacturatieClient(url.trimEnd('/'), token, mapper)
+        if (token.length >= 32 && !secrets.previewSkipGoogleAuth) {
+            if (url.startsWith("https://")) HttpFacturatieClient(url.trimEnd('/'), token, mapper, transport.forUrl(url))
+            else HttpFacturatieClient(url.trimEnd('/'), token, mapper)
+        }
         else StubFacturatieClient()
 }
 

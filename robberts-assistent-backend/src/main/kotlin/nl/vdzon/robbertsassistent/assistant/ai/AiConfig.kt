@@ -1,5 +1,7 @@
 package nl.vdzon.robbertsassistent.assistant.ai
 
+import org.springframework.beans.factory.ObjectProvider
+import nl.vdzon.robbertsassistent.integrations.DirectActionTools
 import com.fasterxml.jackson.databind.ObjectMapper
 import nl.vdzon.robbertsassistent.config.AppSecrets
 import nl.vdzon.robbertsassistent.integrations.AssistantFunctionTools
@@ -185,13 +187,16 @@ class AiConfig {
         nutritionTools: NutritionTools,
         diaryTools: DiaryTools,
         assistantFunctionTools: AssistantFunctionTools,
+        directActionTools: ObjectProvider<DirectActionTools>,
     ): ChatClient =
         ChatClient.builder(chatModel)
             .defaultSystem(SYSTEM_PROMPT)
             .defaultTools(
+                *(listOf(
                 notesTools, windTools, weatherTools, tideTools, airQualityTools, newsTools, wasteTools,
                 automowerTools, stravaTools, softwareFactoryTools, openShiftTools, reminderTools, alarmTools,
                 calendarTools, docsTools, pushTools, watchTools, nutritionTools, diaryTools, assistantFunctionTools,
+                ) + listOfNotNull(directActionTools.ifAvailable)).toTypedArray()
             )
             .build()
 

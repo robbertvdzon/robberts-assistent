@@ -14,6 +14,16 @@ class FirestoreConversationRepository(private val firestore: Firestore) : Conver
 
     private val collection get() = firestore.collection(COLLECTION)
 
+    override fun list(limit: Int, afterId: String?): List<Conversation> {
+        require(limit in 1..101)
+        var query = collection.orderBy(FIELD_CREATED_AT, com.google.cloud.firestore.Query.Direction.DESCENDING)
+        if (afterId != null) {
+            val cursor = collection.document(afterId).get().get(); require(cursor.exists())
+            query = query.startAfter(cursor)
+        }
+        return query.limit(limit).get().get().documents.map { it.toConversation() }
+    }
+
     override fun create(): Conversation {
         val conversation = Conversation(id = UUID.randomUUID().toString(), createdAt = Instant.now())
         collection.document(conversation.id).set(conversation.toMap()).get()
@@ -26,8 +36,14 @@ class FirestoreConversationRepository(private val firestore: Firestore) : Conver
     }
 
     override fun save(conversation: Conversation): Conversation {
-        collection.document(conversation.id).set(conversation.toMap()).get()
-        return conversation
+        return firestore.runTransaction { tx ->
+            val ref = collection.document(conversation.id)
+            val snapshot = tx.get(ref).get()
+            val old = if (snapshot.exists()) snapshot.toConversation() else null
+            val saved = conversation.copy(createdAt = old?.createdAt ?: conversation.createdAt,
+                messages = mergeGardenMessages(old?.messages.orEmpty(), conversation.messages))
+            tx.set(ref, saved.toMap()); saved
+        }.get()
     }
 
     private fun Conversation.toMap(): Map<String, Any> = mapOf(
