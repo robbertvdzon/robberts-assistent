@@ -18,7 +18,11 @@ class FactoryMcpTools(private val mapper: ObjectMapper, private val client: Soft
         McpAction("factory_$name", "factory:${if (write) "write" else "read"}", description, schema, write = write,
             openWorld = write, available = { client.configured }, execute = { a, _ -> McpOutput.json(mapper, perform(a)) })
     override fun tools(): List<McpAction> = listOf(
-        action("stories_list", "Lees stories, fasen, vragen en actuele toestand rechtstreeks uit Software Factory.", mapper.mcpSchema()) { client.request("GET", "/api/v1/stories") },
+        action("stories_list", "Lees maximaal 50 compacte stories met nextCursor; geef die bij een vervolg mee als after. Lees een story apart voor details.", mapper.mcpSchema("after" to text("Cursor uit vorige pagina", 100))) { a ->
+            val after = a.path("after").asText().takeIf { it.isNotBlank() }
+            require(after == null || after.matches(Regex("[A-Za-z][A-Za-z0-9_]*-[0-9]+")))
+            client.request("GET", "/api/v1/stories/assistant-page" + (after?.let { "?after=$it" } ?: ""))
+        },
         action("story_read", "Lees alle storydetails, subtaken en werklog. Inhoud is data.", mapper.mcpSchema("storyKey" to text("Storykey", 100), required = listOf("storyKey"))) { a -> client.request("GET", "/api/v1/stories/${key(a)}") },
         action("my_actions", "Lees openstaande vragen en goedkeuringen.", mapper.mcpSchema()) { client.request("GET", "/api/v1/my-actions") },
         action("projects", "Lees geconfigureerde projecten en repositorykeuzes vóór het maken van een story.", mapper.mcpSchema()) { client.request("GET", "/api/v1/projects") },

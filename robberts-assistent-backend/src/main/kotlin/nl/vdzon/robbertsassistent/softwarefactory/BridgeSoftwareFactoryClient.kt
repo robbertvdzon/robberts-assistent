@@ -38,8 +38,23 @@ class BridgeSoftwareFactoryClient(
     private var cachedSession: CachedSession? = null
 
     override fun stories(): FactoryStoriesResult =
-        runCatching { parseStories(fetch("/api/v1/stories")) }
+        runCatching { compactStories() }
             .getOrElse { FactoryStoriesResult(emptyList(), it.message ?: "Onbekende fout") }
+
+    private fun compactStories(): FactoryStoriesResult {
+        val results = mutableListOf<FactoryStory>()
+        var cursor: String? = null
+        val seen = mutableSetOf<String>()
+        repeat(40) {
+            val page = fetch("/api/v1/stories/assistant-page" + (cursor?.let { "?after=$it" } ?: ""))
+            results += parseStories(page).stories
+            val next = page.path("nextCursor").takeUnless { it.isMissingNode || it.isNull }?.asText()
+                ?: return FactoryStoriesResult(results)
+            require(next.matches(Regex("[A-Za-z][A-Za-z0-9_]*-[0-9]+")) && seen.add(next)) { "Ongeldige storypaginering" }
+            cursor = next
+        }
+        error("Storyoverzicht heeft meer dan 2000 stories; gebruik de gepagineerde MCP-tool")
+    }
 
     override fun myActions(): FactoryMyActionsResult =
         runCatching { parseMyActions(fetch("/api/v1/my-actions")) }
@@ -50,7 +65,8 @@ class BridgeSoftwareFactoryClient(
     private fun fetch(path: String): JsonNode = request("GET", path)
 
     override fun request(method: String, path: String, body: JsonNode?): JsonNode {
-        require(path.startsWith("/api/v1/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
+        require(path.startsWith("/api/v1/") && !path.contains("..") && !path.contains("#") && !path.contains('\\'))
+        require(!path.contains("?") || path.matches(Regex("/api/v1/stories/assistant-page\\?after=[A-Za-z][A-Za-z0-9_]*-[0-9]+")))
         require(method in setOf("GET", "POST"))
         val token = sessionToken()
         val request = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
@@ -59,7 +75,8 @@ class BridgeSoftwareFactoryClient(
             .header("Content-Type", "application/json")
             .method(method, if (body == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
             .build()
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream())
+        val bytes = response.body().use { it.readNBytes(2_000_001) }
         if (response.statusCode() == 401) {
             cachedSession = null
             error("Software-factory-sessie verlopen of geweigerd (HTTP 401).")
@@ -67,8 +84,8 @@ class BridgeSoftwareFactoryClient(
         if (response.statusCode() !in 200..299) {
             error("Software factory gaf HTTP ${response.statusCode()} terug.")
         }
-        require(response.body().length <= 2_000_000) { "Software Factory-antwoord te groot" }
-        return if (response.body().isBlank()) objectMapper.createObjectNode() else objectMapper.readTree(response.body())
+        require(bytes.size <= 2_000_000) { "Software Factory-antwoord te groot" }
+        return if (bytes.isEmpty()) objectMapper.createObjectNode() else objectMapper.readTree(bytes)
     }
 
     private fun sessionToken(): String {
