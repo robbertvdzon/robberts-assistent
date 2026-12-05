@@ -15,6 +15,25 @@ import javax.imageio.ImageIO
 class DirectMcpTest {
     private val mapper = jacksonObjectMapper()
     private val cipher = McpStateCipher(ByteArray(32) { 42 })
+    @Test fun `factuurdetail krijgt uitsluitend eigenaar en id uit de vrijgegeven snapshot`() {
+        val own=nl.vdzon.robbertsassistent.facturatie.FacturatieInvoice("owner","Test","2026001","2026-12-05","2027-01-05","Testklant","Test",java.math.BigDecimal.ONE,java.math.BigDecimal.ONE,"OPEN","",null,false,"invoice-1")
+        val other=own.copy(owner="other",id="private")
+        var calls=0
+        val client=object:nl.vdzon.robbertsassistent.facturatie.FacturatieClient {
+            override val configured=true
+            override fun invoices()=error("MCP mag de oude matchende leesroute niet gebruiken")
+            override fun snapshot(owners:Set<String>)=listOf(own,other)
+            override fun detail(owner:String,id:String):com.fasterxml.jackson.databind.JsonNode {
+                assertEquals("owner",owner);assertEquals("invoice-1",id);calls++
+                return mapper.readTree("""{"invoice":{"lines":[{"description":"Testregel"}]}}""")
+            }
+        }
+        val tool=McpTools(listOf(NotesAndInvoicesMcp(mapper,org.mockito.Mockito.mock(nl.vdzon.robbertsassistent.notes.NotesService::class.java),client,"owner")),mapper).find("invoice_read")!!
+        fun args(invoice:nl.vdzon.robbertsassistent.facturatie.FacturatieInvoice)=mapper.createObjectNode().put("snapshotId",McpAuthorizationStore.hash(mapper.writeValueAsString(invoice)))
+        assertTrue(tool.execute(args(own),"owner").content.toString().contains("Testregel"))
+        assertThrows(IllegalStateException::class.java) { tool.execute(args(other),"owner") }
+        assertEquals(1,calls)
+    }
     private fun action(counter: AtomicInteger) = McpAction("test_write", "notes:write", "Test", mapper.mcpSchema(), write = true) { _, _ ->
         McpOutput.json(mapper, mapOf("number" to counter.incrementAndGet()))
     }

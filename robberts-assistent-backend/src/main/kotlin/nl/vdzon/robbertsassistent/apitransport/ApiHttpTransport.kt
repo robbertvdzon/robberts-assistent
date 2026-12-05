@@ -18,15 +18,19 @@ class ApiHttpTransport(@Value("\${RA_INTERNAL_API_CA_CERTIFICATE:}") private val
     val publicClient: HttpClient = builder().build()
     private val internalClient: HttpClient by lazy {
         require(caPath.isNotBlank()) { "Interne API-CA ontbreekt" }
+        certificateClient(caPath)
+    }
+    val kubernetesClient: HttpClient by lazy { certificateClient("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt") }
+    private fun certificateClient(path: String): HttpClient {
         val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
-        Files.newInputStream(Path.of(caPath)).use { input ->
+        Files.newInputStream(Path.of(path)).use { input ->
             val certificates = CertificateFactory.getInstance("X.509").generateCertificates(input)
             require(certificates.isNotEmpty())
             certificates.forEachIndexed { index, certificate -> trust.setCertificateEntry("ca$index", certificate) }
         }
         val managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trust) }
         val context = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
-        builder().sslContext(context).build()
+        return builder().sslContext(context).build()
     }
     fun forUrl(url: String): HttpClient {
         val uri = URI(url)

@@ -10,6 +10,23 @@ spec:
         env:
         - name: RA_DIRECT_CONTROL_EMAILS
           value: robbertvdzon@gmail.com,robbert@vdzon.com
+        - name: RA_MCP_INVOICE_OWNERS
+          value: robbertvdzon@gmail.com
+        - name: RA_FACTURATIE_URL
+          value: https://facturatie-assistant-api.apps.sno.lab.vdzon.com
+        - name: RA_SOFTWAREFACTORY_URL
+          value: https://software-factory-assistant-api.apps.sno.lab.vdzon.com
+        - name: RA_ARGO_URL
+          value: https://argocd-server-argocd.apps.sno.lab.vdzon.com
+        - name: RA_ARGO_APPLICATIONS
+          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance,assistant-access,postgres-production,postgres-nonproduction,node-metrics,reloader,smb-timemachine
+        - name: RA_ARGO_SYNC_APPLICATIONS
+          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance
+        - name: RA_INSPECTION_DATABASES_JSON
+          valueFrom:
+            secretKeyRef:
+              name: robberts-assistent-inspection
+              key: RA_INSPECTION_DATABASES_JSON
         - name: RA_NATIVE_HOSTS_JSON
           value: '{"macbook-server":"https://192.168.178.152:7443"}'
         - name: RA_NATIVE_CLIENT_KEYSTORE

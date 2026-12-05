@@ -1,5 +1,6 @@
 namespace: robberts-assistent
 resources:
+- sealed-secret-inspection.yaml
 - sealed-secret-native-client.yaml
 - sealed-secret-mcp.yaml
 - sealed-secret-banking.yaml

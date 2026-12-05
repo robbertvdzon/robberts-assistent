@@ -6,7 +6,6 @@ import com.google.cloud.Timestamp
 import nl.vdzon.robbertsassistent.firebase.FirebaseProvider
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import java.time.Instant
 
 /** Schrijfacties worden geclaimd vóór uitvoering. Onzekere uitvoer wordt nooit automatisch herhaald. */
 data class McpOperation(val fingerprint: String, val state: String, val response: String? = null)
@@ -33,8 +32,8 @@ class FirestoreMcpOperationStore(private val firebase: FirebaseProvider) : McpOp
         val ref = records().document(id); val old = tx.get(ref).get()
         if (old.exists()) McpOperation(old.getString("fingerprint")!!, old.getString("state")!!, old.getString("response"))
         else {
-            tx.set(ref, mapOf("fingerprint" to fingerprint, "state" to "PENDING", "createdAt" to Timestamp.now(),
-                "expiresAt" to Timestamp.ofTimeSecondsAndNanos(Instant.now().plusSeconds(30 * 86400).epochSecond, 0)))
+            // Claims blijven bestaan: TTL op dit document zou een oude retry opnieuw laten schrijven.
+            tx.set(ref, mapOf("fingerprint" to fingerprint, "state" to "PENDING", "createdAt" to Timestamp.now()))
             null
         }
     }.get()

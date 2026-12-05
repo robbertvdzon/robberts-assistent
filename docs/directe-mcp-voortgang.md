@@ -6,22 +6,22 @@ Deze tabel onderscheidt broncode en aansluiting. Nieuwe tools zijn nog niet in p
 | Onderdeel | Gebouwd in deze branch | Nog te doen vóór gereedmelding |
 |---|---|---|
 | Directe MCP-laag | Strikte JSON-schema's, scopes, capabilitycatalogus; geen routeringsmodel | Integratietest met de echte ChatGPT-connector na deployment |
-| Schrijfacties | Duurzame Firestore-claim, AES-versleuteld antwoord, stabiele requestId, geen automatische herhaling bij onzekere uitkomst | Firestore-retentie vastleggen en productiecontrole |
+| Schrijfacties | Duurzame Firestore-claim, AES-versleuteld antwoord, stabiele requestId, geen automatische herhaling bij onzekere uitkomst | Claims blijven zonder document-TTL bestaan; productiecontrole na uitrol |
 | Moesbakfoto | Echte bakken/referentiefoto's, oorspronkelijke foto bewaren, vraag bij twijfel; officiële ChatGPT-fileParams | Echte telefoonfoto door de connector testen |
 | Moestuinbeheer | Bakken aanmaken/bewerken/verwijderen, vastleggingen, achtergrond | Live vergelijken met app |
 | Fotochat | Gesprekken/paginering/beelden lezen, leeg gesprek maken, tekst/foto bewaren zonder moestuinmodel | Live vergelijken met app |
 | Notities | Bestaande lezen/bewerken plus aanmaken, hernoemen, verwijderen en versieherstel | Live controle met nieuwe scopes |
 | Reminders/alarmen | Volledige ids; lijst, aanmaken, aanpassen, verwijderen | App-/telefoonsynchronisatie controleren |
-| Voeding/dagboek/weer/agenda/documenten/maaier/nieuws/Strava | Rechtstreekse adapters voor bestaande servicetools; bestaande domein-AI bij maaltijden/correcties expliciet gemarkeerd | Aanvullende typed CRUD waar app meer kan dan bestaande tools |
+| Voeding/dagboek/weer/agenda/documenten/maaier/nieuws/Strava | Rechtstreekse adapters voor bestaande servicetools; bestaande domein-AI bij maaltijden/correcties expliciet gemarkeerd | Extra directe maaltijd-/referentie-/geheugenacties, check-ins en dutjes zijn toegevoegd; live appvergelijking na uitrol |
 | Briefing/koppelingen/nachtchecks/watches | Cache lezen zonder model, expliciete refresh, statussen en watchacties | Volledige instellingenpariteit controleren |
-| Facturatie | MCP uitsluitend leesrecht met expliciete administratielijst; nieuw zuiver snapshotendpoint in facturatie-repo | Facturatie eerst uitrollen; administraties instellen |
+| Facturatie | MCP uitsluitend leesrecht met expliciete administratielijst; nieuw zuiver snapshotendpoint in facturatie-repo | Zuiver snapshot uitgerold en via TLS gelezen; detail/concept-uitbreiding volgt met eigen PR; eigen administratie ingesteld |
 | Software Factory | Stories/projecten/details/acties lezen; story maken, aanpassen, starten/queuen en commando's | Open vragen/verdere instellingen; live contractcontrole |
-| Product Factory | Producten/opdrachten/epics/vragen/processen lezen en gerichte schrijfacties met versie/idempotentie | Normale Google-login + lees-API live HTTP200; overige appacties aanvullen |
-| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Normale Google-login + lees-API live HTTP200; categoriebeheer aanvullen |
+| Product Factory | Producten/opdrachten/epics/vragen/processen lezen en gerichte schrijfacties met versie/idempotentie | Normale Google-login + alle geteste productonderdelen HTTP200; gerichte signalering/versies/goedkeuring/doorgifte toegevoegd; gebruikers-/credentialbeheer niet geëxposeerd |
+| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Normale login/instellingen/bronnen/opdrachten/podcasts HTTP200; categorie- en podcastbronbeheer toegevoegd; grote artikellijst via nieuwe paginering/detaillezing in PNF PR243 |
 | HKH | Adminstatistieken, requests, alle centrale workflowlogcategorieën/detail/filters | Normale Google-login + adminlees-API live HTTP200; paginering/freshness verder controleren |
-| Home Assistant | Toestanden, toegestane acties en begrensde apparaatbediening | Echte entiteiten/services controleren en functioneel testen |
-| OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus v2 en beperkt workload-/log-RBAC ingericht; databaseleesaccounts en GitHub-private toegang nog aansluiten |
-| Argo CD/GitHub schrijven | Nog niet gebouwd | Concrete afgeschermde API-acties, tokens en integratietests |
+| Home Assistant | Toestanden, toegestane acties en begrensde apparaatbediening | Normale status-API met eigen ingress-CA/hostnamecontrole live HTTP200; geen apparaatmutatie voor test uitgevoerd |
+| OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus v2, workload-/log-RBAC en eigen read-only databaseaccount met metadataviews ingericht; TLS/privileges op acht databases live gecontroleerd |
+| Argo CD/GitHub schrijven | Argo status/sync met roterend eigen API-account; GitHub gerichte runs/PR-acties via bestaande SF-auth | Argo can-i bewijst begrenzing; SF PR540 incl. volledige verify groen en uitgerold; echte MCP-controle na backenduitrol, geen productiemutaties als test |
 | Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Backend uitrollen, connectorrechten vernieuwen; desktopzichtbaarheid en echte reboot apart controleren |
 | Runtime MCP verwijderen | Bewust nog actief | Pas na bewezen vervangende native route; bestaande Runtime-jobdienst behouden |
 
@@ -88,3 +88,26 @@ gebruiken. Geen TLS-verificatie uitgeschakeld. Nieuwe API-routes en RBAC staan c
 
 Aanvullende verificatie: 708 backendtests inclusief Modulith groen; 11 native Python-tests groen;
 Agent Runtime Maven verify groen. Deze tests bewijzen geen volledige appfunctiegelijkheid.
+
+## Laatste bouwcontrole
+
+Het complete Spring-context met MCP aan en alle adapters start met uitsluitend synthetische
+configuratie en een Firebase-mock; er worden geen productiecredentials voor de test geladen.
+De registratie bevat 161 directe tools naast de 10 bestaande MCP-functies. Zie het volledige
+[bedieningsoverzicht](mcp-bedieningsoverzicht.md), inclusief expliciete grenzen en toolnamen.
+
+De nieuwe nieuwsfeed-page/detail-API is nodig omdat de bestaande complete feed groter is dan
+de veilige antwoordlimiet. Echte PostgreSQL/E2e bewijst eigenaarsscheiding, stabiele cursors bij
+gelijke tijdstippen en inserts, kleine lijst, detaillezing en ongewijzigde leesvlaggen. Volledige
+PNF Maven verify groen; de bestaande frontendlijst is niet gewijzigd en er is geen migratie.
+
+De eigen Argo-sleutel is de enige specifieke Secret-leesuitzondering: GET op exact
+argocd/robberts-assistent-local-user, geen andere Secrets en geen list. Tokenrotatie gebeurt
+door de Argo-operator en de backend leest telkens het actuele token. Het bestaande globale
+Argo-readonlybeleid blijft; sync is beperkt tot expliciete business-/acceptatieapps.
+
+De GitHubcredential blijft in Software Factory. MCP/own app gebruiken dezelfde duurzame
+claims vóór de normale REST-aanroep. Runpogingen en PR-HEAD/checks worden gecontroleerd;
+alleen PR-merge heeft daarnaast de atomische verwachte-HEAD-voorwaarde bij GitHub. Geen vrije
+URL-proxy, shell, workflowdefinitie- of secretbeheer. Bestaande kalender-/Docs-koppelingen zijn
+alleen-lezen; MCP maakt ze niet ongemerkt schrijfbaar.

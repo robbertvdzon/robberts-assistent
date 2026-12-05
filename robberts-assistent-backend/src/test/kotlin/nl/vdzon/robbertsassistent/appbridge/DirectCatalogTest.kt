@@ -22,7 +22,8 @@ class DirectCatalogTest {
             fake<AutomowerTools>(), fake<PushTools>(), fake<WindTools>(), fake<WeatherTools>(), fake<TideTools>(), fake<AirQualityTools>(), fake<WasteTools>(), fake<NewsTools>(), fake<StravaTools>(), fake<ZonneplanTools>())
         val providers = listOf(direct, HkhMcpTools(mapper, disconnected), FeedMcpTools(mapper, disconnected), ProductMcpTools(mapper, disconnected),
             HomeMcpTools(mapper, fake(), "light.*,switch.test", "light.turn_on"), FactoryMcpTools(mapper, fake()), ReminderAlarmMcp(mapper, fake(), fake()),
-            NativeMcpTools(mapper, NativeSessionClient(mapper, fake<AppSecrets>(), "{}", "", "", "")))
+            NativeMcpTools(mapper, NativeSessionClient(mapper, fake<AppSecrets>(), "{}", "", "", "")), GitHubMcpTools(mapper, fake()),
+            HealthMcpTools(mapper,fake(),fake(),fake(),fake(),McpPhotoFiles()), ArgoMcpTools(mapper,fake()))
         val catalog = McpTools(providers, mapper)
         assertTrue(catalog.actions.size > 50)
         catalog.actions.forEach { action ->
@@ -31,6 +32,24 @@ class DirectCatalogTest {
             if(action.write) assertTrue(action.schema.path("required").any { it.asText() == "requestId" }, action.name)
         }
         assertTrue(catalog.catalog().any { it["name"] == "hkh_usage" && it["available"] == false })
+    }
+    @Test fun `categoriebeheer bewaart het normale arraycontract en weigert een verouderde lijst`() {
+        val current=mapper.readTree("""[{"id":"overig","name":"Overig","enabled":true,"extraInstructions":"","isSystem":true}]""")
+        var writes=0
+        val client=object:DelegatedAppClient {
+            override val configured=true
+            override fun request(method:String,path:String,body:com.fasterxml.jackson.databind.JsonNode?):com.fasterxml.jackson.databind.JsonNode {
+                assertEquals("/api/settings",path)
+                if(method=="PUT") { writes++;assertTrue(body!!.isArray);assertEquals("Overig",body[0].path("name").asText()) }
+                return current
+            }
+        }
+        val tool=McpTools(listOf(FeedMcpTools(mapper,client)),mapper).find("feed_categories_save")!!
+        val args=mapper.createObjectNode().put("requestId","categories-once").put("expectedSnapshotHash",McpAuthorizationStore.hash(mapper.writeValueAsString(current))).also { it.set<com.fasterxml.jackson.databind.JsonNode>("categories",current) }
+        tool.execute(args,"owner");assertEquals(1,writes)
+        args.put("expectedSnapshotHash","wrong")
+        assertThrows(IllegalArgumentException::class.java) { tool.execute(args,"owner") }
+        assertEquals(1,writes)
     }
     @Test fun `native tools tonen ontbrekende aansluiting en vereisen een stabiele schrijfsleutel`() {
         val client = NativeSessionClient(mapper, fake<AppSecrets>(), "{}", "", "", "")

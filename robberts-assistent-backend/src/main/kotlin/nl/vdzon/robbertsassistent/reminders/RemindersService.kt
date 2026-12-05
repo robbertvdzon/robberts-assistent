@@ -22,7 +22,8 @@ class RemindersService(private val repository: ReminderRepository) {
 
     fun update(id: String, message: String, at: Instant, recurrence: Recurrence? = null): Reminder {
         val current = list().singleOrNull { it.id == id } ?: error("Onbekend id")
-        return repository.save(current.copy(message = message, dueAt = at, recurrence = recurrence))
+        val rescheduled = at != current.dueAt || recurrence != current.recurrence
+        return repository.save(current.copy(message = message, dueAt = at, recurrence = recurrence, active = current.active || rescheduled))
     }
 
     fun delete(id: String) = repository.delete(id)

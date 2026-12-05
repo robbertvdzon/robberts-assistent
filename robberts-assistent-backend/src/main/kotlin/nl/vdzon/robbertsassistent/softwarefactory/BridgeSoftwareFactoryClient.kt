@@ -27,6 +27,8 @@ class BridgeSoftwareFactoryClient(
     private val googleClientSecret: String,
     private val googleRefreshToken: String,
     private val httpClient: HttpClient = HttpClient.newHttpClient(),
+    private val baseUrl: String = BASE_URL,
+    private val googleHttpClient: HttpClient = httpClient,
 ) : SoftwareFactoryClient {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -51,7 +53,7 @@ class BridgeSoftwareFactoryClient(
         require(path.startsWith("/api/v1/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
         require(method in setOf("GET", "POST"))
         val token = sessionToken()
-        val request = HttpRequest.newBuilder(URI.create("$BASE_URL$path"))
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
             .header("Authorization", "Bearer $token")
             .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/json")
@@ -102,7 +104,7 @@ class BridgeSoftwareFactoryClient(
             .timeout(Duration.ofSeconds(15))
             .POST(HttpRequest.BodyPublishers.ofString(form))
             .build()
-        val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        val response = googleHttpClient.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() !in 200..299) {
             error("Google token-refresh voor de software-factory-bridge faalde (HTTP ${response.statusCode()}).")
         }
@@ -112,7 +114,7 @@ class BridgeSoftwareFactoryClient(
 
     private fun exchangeForSessionToken(idToken: String): String {
         val body = objectMapper.writeValueAsString(mapOf("idToken" to idToken))
-        val request = HttpRequest.newBuilder(URI.create("$BASE_URL/api/v1/auth/google"))
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl/api/v1/auth/google"))
             .header("Content-Type", "application/json")
             .timeout(Duration.ofSeconds(10))
             .POST(HttpRequest.BodyPublishers.ofString(body))

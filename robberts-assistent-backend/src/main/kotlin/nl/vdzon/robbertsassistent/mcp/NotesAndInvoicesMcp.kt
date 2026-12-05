@@ -27,17 +27,18 @@ class NotesAndInvoicesMcp(private val mapper: ObjectMapper, private val notes: N
             val saved = notes.updateIfUnchanged(doc.id, doc.text, version.text)
             McpOutput.json(mapper, mapOf("saved" to true, "id" to doc.id, "hash" to McpAuthorizationStore.hash(saved)))
         }),
-        McpAction("invoices_list", "invoices:read", "Lees maximaal 100 definitieve facturen en betaalstatus uit expliciet vrijgegeven administraties. Betaalstatus is de opgeslagen stand; er wordt geen nieuwe bankmatching gestart. Geen betalingen of factuurwijzigingen. Snapshot-id verandert wanneer de factuurgegevens wijzigen.",
+        McpAction("invoices_list", "invoices:read", "Lees maximaal 100 facturen inclusief concepten en opgeslagen betaalstatus uit expliciet vrijgegeven administraties. Geen bankmatching, betalingen of factuurwijzigingen. Gebruik snapshotId voor de volledige factuurinhoud; zoektekst filtert vóór de begrenzing.",
             mapper.mcpSchema("search" to text("Optionele zoektekst in nummer, klant of omschrijving", 200)), available = { invoices.configured && owners.isNotEmpty() }, execute = { a, _ ->
                 val search = a.path("search").asText().lowercase()
                 val selected = invoices.snapshot(owners).filter { it.owner in owners }.filter { "${it.number} ${it.customer} ${it.description}".lowercase().contains(search) }
                 McpOutput.json(mapper, mapOf("invoices" to selected.take(100).map { mapOf("snapshotId" to McpAuthorizationStore.hash(mapper.writeValueAsString(it)), "invoice" to it) }, "truncated" to (selected.size > 100)))
             }),
-        McpAction("invoice_read", "invoices:read", "Lees één actueel factuuroverzicht via snapshotId. Bij gewijzigde gegevens opnieuw invoices_list gebruiken. Geen PDF of factuurwijziging.",
+        McpAction("invoice_read", "invoices:read", "Lees één actuele factuur via snapshotId, met klantgegevens, regels, btw en opgeslagen betaalstatus wanneer de detail-API is uitgerold. Bij gewijzigde gegevens opnieuw invoices_list gebruiken. Geen PDF-download, matching of factuurwijziging.",
             mapper.mcpSchema("snapshotId" to text("Snapshot-id uit invoices_list", 64), required = listOf("snapshotId")), available = { invoices.configured && owners.isNotEmpty() }, execute = { a, _ ->
                 val id = a.path("snapshotId").asText()
                 val invoice = invoices.snapshot(owners).filter { it.owner in owners }.singleOrNull { McpAuthorizationStore.hash(mapper.writeValueAsString(it)) == id } ?: error("Factuur gewijzigd of niet toegankelijk")
-                McpOutput.json(mapper, invoice)
+                McpOutput.json(mapper, if(invoice.id.isBlank()) mapOf("overview" to invoice,"detailsAvailable" to false)
+                    else mapOf("overview" to invoice,"details" to invoices.detail(invoice.owner,invoice.id).path("invoice"),"paymentStatus" to "stored-only"))
             }),
     )
 }

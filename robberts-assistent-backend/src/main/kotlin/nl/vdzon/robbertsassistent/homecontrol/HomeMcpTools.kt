@@ -3,6 +3,7 @@ package nl.vdzon.robbertsassistent.homecontrol
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import nl.vdzon.robbertsassistent.config.AppSecrets
+import nl.vdzon.robbertsassistent.apitransport.ApiHttpTransport
 import nl.vdzon.robbertsassistent.mcp.*
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -17,7 +18,8 @@ import java.time.Duration
 @ConditionalOnProperty(name = ["RA_MCP_ENABLED"], havingValue = "true")
 class HomeMcpTools(private val mapper: ObjectMapper, private val secrets: AppSecrets,
     @Value("\${RA_HOME_MCP_ENTITIES:light.*,switch.*,scene.*,media_player.*,climate.*}") entityPatterns: String,
-    @Value("\${RA_HOME_MCP_SERVICES:light.turn_on,light.turn_off,switch.turn_on,switch.turn_off,scene.turn_on,media_player.media_play,media_player.media_pause,media_player.volume_set,climate.set_temperature,climate.set_hvac_mode}") serviceNames: String) : McpToolProvider {
+    @Value("\${RA_HOME_MCP_SERVICES:light.turn_on,light.turn_off,switch.turn_on,switch.turn_off,scene.turn_on,media_player.media_play,media_player.media_pause,media_player.volume_set,climate.set_temperature,climate.set_hvac_mode}") serviceNames: String,
+    private val transport: ApiHttpTransport = ApiHttpTransport("")) : McpToolProvider {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build()
     private val entities = entityPatterns.split(',').map(String::trim).filter(String::isNotBlank)
     private val services = serviceNames.split(',').map(String::trim).filter(String::isNotBlank).toSet()
@@ -29,7 +31,8 @@ class HomeMcpTools(private val mapper: ObjectMapper, private val secrets: AppSec
         check(configured)
         val builder = HttpRequest.newBuilder(URI(secrets.homeAssistantUrl!!.trimEnd('/') + path)).timeout(Duration.ofSeconds(20))
             .header("Authorization", "Bearer ${secrets.homeAssistantToken}").header("Content-Type", "application/json")
-        val response = http.send(builder.method(method, body?.let { HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(it)) } ?: HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofInputStream())
+        val client = if(secrets.homeAssistantUrl!!.startsWith("https://")) transport.forUrl(secrets.homeAssistantUrl!!) else http
+        val response = client.send(builder.method(method, body?.let { HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(it)) } ?: HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofInputStream())
         val bytes = response.body().use { it.readNBytes(4_000_001) }
         check(response.statusCode() in 200..299) { "Home Assistant-actie niet bevestigd" }; require(bytes.size <= 4_000_000)
         return sanitize(if (bytes.isEmpty()) mapper.createObjectNode() else mapper.readTree(bytes))

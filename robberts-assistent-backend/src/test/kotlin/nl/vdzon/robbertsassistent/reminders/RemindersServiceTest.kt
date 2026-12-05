@@ -12,6 +12,17 @@ class RemindersServiceTest {
     private val service = RemindersService(InMemoryReminderRepository())
 
     @Test
+    fun `verplaatsen heractiveert verlopen reminder maar alleen tekst wijzigen niet`() {
+        val now = Instant.now()
+        val reminder = service.create("eenmalig", now.minusSeconds(30))
+        service.markFired(reminder, now)
+        assertFalse(service.update(reminder.id, "nieuwe tekst", reminder.dueAt).active)
+        val future = now.plusSeconds(600)
+        assertTrue(service.update(reminder.id, "opnieuw herinneren", future).active)
+        assertEquals(listOf(reminder.id), service.due(future).map { it.id })
+    }
+
+    @Test
     fun `list sorteert oplopend op tijd`() {
         val now = Instant.now()
         service.create("later", now.plusSeconds(120))
