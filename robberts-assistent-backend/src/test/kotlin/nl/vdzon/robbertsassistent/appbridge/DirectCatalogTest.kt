@@ -5,6 +5,7 @@ import nl.vdzon.robbertsassistent.assistant.ai.*
 import nl.vdzon.robbertsassistent.config.AppSecrets
 import nl.vdzon.robbertsassistent.homecontrol.HomeMcpTools
 import nl.vdzon.robbertsassistent.mcp.*
+import nl.vdzon.robbertsassistent.nativecontrol.NativeSessionClient
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -20,7 +21,8 @@ class DirectCatalogTest {
         val direct = DirectServiceTools(mapper, fake(), fake<NutritionTools>(), fake<DiaryTools>(), fake<CalendarTools>(), fake<DocsTools>(), fake<WatchTools>(),
             fake<AutomowerTools>(), fake<PushTools>(), fake<WindTools>(), fake<WeatherTools>(), fake<TideTools>(), fake<AirQualityTools>(), fake<WasteTools>(), fake<NewsTools>(), fake<StravaTools>(), fake<ZonneplanTools>())
         val providers = listOf(direct, HkhMcpTools(mapper, disconnected), FeedMcpTools(mapper, disconnected), ProductMcpTools(mapper, disconnected),
-            HomeMcpTools(mapper, fake(), "light.*,switch.test", "light.turn_on"), FactoryMcpTools(mapper, fake()), ReminderAlarmMcp(mapper, fake(), fake()))
+            HomeMcpTools(mapper, fake(), "light.*,switch.test", "light.turn_on"), FactoryMcpTools(mapper, fake()), ReminderAlarmMcp(mapper, fake(), fake()),
+            NativeMcpTools(mapper, NativeSessionClient(mapper, fake<AppSecrets>(), "{}", "", "", "")))
         val catalog = McpTools(providers, mapper)
         assertTrue(catalog.actions.size > 50)
         catalog.actions.forEach { action ->
@@ -29,6 +31,22 @@ class DirectCatalogTest {
             if(action.write) assertTrue(action.schema.path("required").any { it.asText() == "requestId" }, action.name)
         }
         assertTrue(catalog.catalog().any { it["name"] == "hkh_usage" && it["available"] == false })
+    }
+    @Test fun `native tools tonen ontbrekende aansluiting en vereisen een stabiele schrijfsleutel`() {
+        val client = NativeSessionClient(mapper, fake<AppSecrets>(), "{}", "", "", "")
+        val catalog = McpTools(listOf(NativeMcpTools(mapper, client)), mapper)
+        val start = catalog.find("sessions_start")!!
+        val args = mapper.readTree("""{"engine":"codex","project":"agent-runtime","message":"Bouw de functie","requestId":"native-one"}""")
+        assertTrue(catalog.validate(start, args)); assertFalse(start.available())
+        assertFalse(catalog.validate(start, mapper.readTree("""{"engine":"unknown","project":"x","message":"x","requestId":"one"}""")))
+        assertFalse(catalog.validate(start, mapper.readTree("""{"engine":"codex","project":"x","message":"x"}""")))
+        assertFalse(catalog.validate(start, mapper.readTree("""{"engine":"codex","project":"x","message":"x","requestId":"one","shell":"x"}""")))
+        assertTrue(catalog.find("sessions_hosts")!!.available()); assertTrue(client.hosts().isEmpty())
+    }
+    @Test fun `native client staat uitsluitend vaste https hosts toe`() {
+        for (url in listOf("http://host", "https://user:pass@host", "https://host/path", "https://host?q=x", "file:///tmp/x")) {
+            assertThrows(IllegalStateException::class.java) { NativeSessionClient(mapper, fake<AppSecrets>(), mapper.writeValueAsString(mapOf("server" to url)), "", "", "") }
+        }
     }
     @Test fun `productmutatie behoudt versie en draagt dezelfde idempotentiesleutel over`() {
         var receivedPath = ""; var receivedBody: com.fasterxml.jackson.databind.JsonNode? = null

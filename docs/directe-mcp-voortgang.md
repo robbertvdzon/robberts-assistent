@@ -16,13 +16,13 @@ Deze tabel onderscheidt broncode en aansluiting. Nieuwe tools zijn nog niet in p
 | Briefing/koppelingen/nachtchecks/watches | Cache lezen zonder model, expliciete refresh, statussen en watchacties | Volledige instellingenpariteit controleren |
 | Facturatie | MCP uitsluitend leesrecht met expliciete administratielijst; nieuw zuiver snapshotendpoint in facturatie-repo | Facturatie eerst uitrollen; administraties instellen |
 | Software Factory | Stories/projecten/details/acties lezen; story maken, aanpassen, starten/queuen en commando's | Open vragen/verdere instellingen; live contractcontrole |
-| Product Factory | Producten/opdrachten/epics/vragen/processen lezen en gerichte schrijfacties met versie/idempotentie | Eigen Google-delegatie aansluiten; overige appacties aanvullen |
-| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Eigen Google-delegatie aansluiten; categoriebeheer aanvullen |
-| HKH | Adminstatistieken, requests, alle centrale workflowlogcategorieën/detail/filters | Eigen Google-delegatie aansluiten; paginering/freshness live controleren |
+| Product Factory | Producten/opdrachten/epics/vragen/processen lezen en gerichte schrijfacties met versie/idempotentie | Normale Google-login + lees-API live HTTP200; overige appacties aanvullen |
+| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Normale Google-login + lees-API live HTTP200; categoriebeheer aanvullen |
+| HKH | Adminstatistieken, requests, alle centrale workflowlogcategorieën/detail/filters | Normale Google-login + adminlees-API live HTTP200; paginering/freshness verder controleren |
 | Home Assistant | Toestanden, toegestane acties en begrensde apparaatbediening | Echte entiteiten/services controleren en functioneel testen |
-| OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus, RBAC, databaseleesaccounts en GitHub-token aansluiten |
+| OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus v2 en beperkt workload-/log-RBAC ingericht; databaseleesaccounts en GitHub-private toegang nog aansluiten |
 | Argo CD/GitHub schrijven | Nog niet gebouwd | Concrete afgeschermde API-acties, tokens en integratietests |
-| Native Codex/Claude | Codex App Server kan deze bestaande chat uitlezen (lokale read-only proef) | Beveiligde REST-service, sessiebeheer, UI-zichtbaarheid/bijsturen bewijzen, Mac-serverinstallatie |
+| Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Backend uitrollen, connectorrechten vernieuwen; desktopzichtbaarheid en echte reboot apart controleren |
 | Runtime MCP verwijderen | Bewust nog actief | Pas na bewezen vervangende native route; bestaande Runtime-jobdienst behouden |
 
 ## Beveiliging en inrichting
@@ -62,3 +62,29 @@ mutaties, onbekende uitkomsten, eigenaarsscheiding, gewijzigde bestandslinks, or
 begrensde referentiebeelden, productversies/idempotentie, padrandgevallen en HA-secretfiltering.
 De facturatie-testset is groen inclusief controle dat het snapshotendpoint geen betaalmatching
 of schrijfrepository aanroept. Dit vervangt geen aansluit- of productietest.
+
+## Native aansluiting en eigen app-chat
+
+De gewone Claude-login is door Robbert vernieuwd. Zowel Codex als Claude hebben via de
+nieuwe service synthetische opdrachten beantwoord. Na een adapterherstart konden beide
+bestaande gesprekken vervolgd worden; dubbele startverzoeken maakten geen dubbele sessie.
+De LaunchAgent start na gebruikerslogin, niet vóór FileVault-ontgrendeling. Geen echte reboot
+uitgevoerd. De desktopapps moeten nog afzonderlijk aan dezelfde historie/host worden getoetst.
+Claude gebruikt de doelprojectmap voor de sandbox met ~/git als leescontext; Codex cwd is ~/git.
+
+`RA_NATIVE_HOSTS_JSON` bevat vaste HTTPS-hostaliassen. PKCS12, wachtwoord en CA staan in
+`robberts-assistent-native-client` als Sealed Secret, alleen in productie gemount. Previewrender
+bevat geen native credential, mount of operatorlijst. De eigen app-chat ontdekt dezelfde
+getypeerde acties via twee tools, zonder een tweede routeringsmodel. Alleen expliciete
+`RA_DIRECT_CONTROL_EMAILS` met servergeautoriseerde integratiecontext mogen ze gebruiken.
+
+Voor appdelegatie kan per prefix expliciet `_USE_SHARED_GOOGLE_DELEGATION=true` worden
+gezet. De bestaande, normaal verkregen Google-toestemming wordt dan gebruikt, met een
+expliciete eigenaar per doelapp. Dit is voor HKH, feed en Product Factory live geverifieerd.
+Product Factory behoudt sessiecookie, CSRF en de ingestelde frontend-Origin. Interne API's
+gebruiken de private ingress-CA; Google-tokenvernieuwing blijft de normale publieke TLS-trust
+gebruiken. Geen TLS-verificatie uitgeschakeld. Nieuwe API-routes en RBAC staan centraal in
+`robberts-infrastructure/manifests/assistant-access`.
+
+Aanvullende verificatie: 708 backendtests inclusief Modulith groen; 11 native Python-tests groen;
+Agent Runtime Maven verify groen. Deze tests bewijzen geen volledige appfunctiegelijkheid.

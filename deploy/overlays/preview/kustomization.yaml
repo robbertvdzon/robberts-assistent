@@ -4,6 +4,16 @@ resources:
 - ../../base
 - sealed-secret-ai-access.yaml
 patches:
+- path: direct-control-disabled-patch.yaml
+- target:
+    kind: SealedSecret
+    name: robberts-assistent-native-client
+  patch: |-
+    $patch: delete
+    apiVersion: bitnami.com/v1alpha1
+    kind: SealedSecret
+    metadata:
+      name: robberts-assistent-native-client
 - target:
     kind: SealedSecret
     name: robberts-assistent-mcp
