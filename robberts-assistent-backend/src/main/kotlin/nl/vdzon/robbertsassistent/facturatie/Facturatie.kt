@@ -46,6 +46,7 @@ data class FacturatieOverview(val configured: Boolean, val invoices: List<Factur
 interface FacturatieClient {
     val configured: Boolean
     fun invoices(): List<FacturatieInvoice>
+    fun snapshot(owners: Set<String>): List<FacturatieInvoice> = error("Zuiver lezen niet beschikbaar")
 }
 
 class StubFacturatieClient : FacturatieClient {
@@ -58,8 +59,14 @@ class HttpFacturatieClient(private val baseUrl: String, private val token: Strin
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
     override val configured = true
 
-    override fun invoices(): List<FacturatieInvoice> {
-        val request = HttpRequest.newBuilder(URI.create("$baseUrl/api/v1/internal/invoices")).timeout(Duration.ofSeconds(30))
+    override fun invoices(): List<FacturatieInvoice> = fetch("/api/v1/internal/invoices")
+    override fun snapshot(owners: Set<String>): List<FacturatieInvoice> {
+        require(owners.isNotEmpty() && owners.size <= 20)
+        val query = owners.sorted().joinToString("&") { "owner=" + java.net.URLEncoder.encode(it, java.nio.charset.StandardCharsets.UTF_8) }
+        return fetch("/api/v1/internal/invoices/snapshot?$query")
+    }
+    private fun fetch(path: String): List<FacturatieInvoice> {
+        val request = HttpRequest.newBuilder(URI.create("$baseUrl$path")).timeout(Duration.ofSeconds(30))
             .header("X-Service-Token", token).GET().build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
         check(response.statusCode() == 200) { "facturatie gaf status ${response.statusCode()}" }

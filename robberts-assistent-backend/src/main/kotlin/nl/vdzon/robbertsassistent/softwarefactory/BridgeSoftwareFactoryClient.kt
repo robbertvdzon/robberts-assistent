@@ -43,12 +43,19 @@ class BridgeSoftwareFactoryClient(
         runCatching { parseMyActions(fetch("/api/v1/my-actions")) }
             .getOrElse { FactoryMyActionsResult(emptyList(), it.message ?: "Onbekende fout") }
 
-    private fun fetch(path: String): JsonNode {
+    override val configured = true
+
+    private fun fetch(path: String): JsonNode = request("GET", path)
+
+    override fun request(method: String, path: String, body: JsonNode?): JsonNode {
+        require(path.startsWith("/api/v1/") && !path.contains("..") && !path.contains("?") && !path.contains("#"))
+        require(method in setOf("GET", "POST"))
         val token = sessionToken()
         val request = HttpRequest.newBuilder(URI.create("$BASE_URL$path"))
             .header("Authorization", "Bearer $token")
             .timeout(Duration.ofSeconds(10))
-            .GET()
+            .header("Content-Type", "application/json")
+            .method(method, if (body == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
             .build()
         val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() == 401) {
@@ -58,7 +65,8 @@ class BridgeSoftwareFactoryClient(
         if (response.statusCode() !in 200..299) {
             error("Software factory gaf HTTP ${response.statusCode()} terug.")
         }
-        return objectMapper.readTree(response.body())
+        require(response.body().length <= 2_000_000) { "Software Factory-antwoord te groot" }
+        return if (response.body().isBlank()) objectMapper.createObjectNode() else objectMapper.readTree(response.body())
     }
 
     private fun sessionToken(): String {

@@ -17,5 +17,10 @@ class AlarmsService(private val repository: AlarmRepository) {
 
     fun list(): List<Alarm> = repository.all().sortedBy { it.time }
 
+    fun update(id: String, message: String, at: Instant, recurrence: Recurrence? = null): Alarm {
+        val current = list().singleOrNull { it.id == id } ?: error("Onbekend id")
+        return repository.save(current.copy(message = message, time = at, recurrence = recurrence))
+    }
+
     fun delete(id: String) = repository.delete(id)
 }

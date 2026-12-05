@@ -52,7 +52,7 @@ class McpTestApplication {
         `when`(it.owner).thenReturn(OWNER); `when`(it.clientId).thenReturn(CLIENT)
         `when`(it.clientSecretHash).thenReturn("{bcrypt}" + BCryptPasswordEncoder().encode(SECRET))
         `when`(it.callback).thenReturn(CALLBACK); `when`(it.storageKey).thenReturn(ByteArray(32) { 42 })
-        `when`(it.scopes).thenReturn(setOf("notes:read", "notes:write", "bank:read", "chat:read", "chat:write"))
+        `when`(it.scopes).thenReturn(McpScopes.descriptions.keys)
     }
     @Bean fun secrets(): AppSecrets = mock(AppSecrets::class.java).also {
         `when`(it.allowedEmails).thenReturn(setOf(OWNER)); `when`(it.googleClientId).thenReturn("test-client")
@@ -62,6 +62,14 @@ class McpTestApplication {
     @Bean fun notes() = NotesService(InMemoryNotesRepository())
     @Bean fun functions(): AssistantFunctions = mock(AssistantFunctions::class.java)
     @Bean fun assistant(): AssistantService = mock(AssistantService::class.java)
+    @Bean fun directWrites() = java.util.concurrent.atomic.AtomicInteger()
+    @Bean fun direct(mapper: ObjectMapper, directWrites: java.util.concurrent.atomic.AtomicInteger) = McpTools(listOf(object : McpToolProvider {
+        override fun tools() = listOf(McpAction("garden_test_write", "garden:write", "Test directe mutatie", mapper.mcpSchema(), write = true) { _, _ ->
+            McpOutput.json(mapper, mapOf("number" to directWrites.incrementAndGet()))
+        })
+    }), mapper)
+    @Bean fun operationStore(): McpOperationStore = InMemoryMcpOperationStore()
+    @Bean fun operations(store: McpOperationStore, cipher: McpStateCipher, mapper: ObjectMapper) = McpOperations(store, cipher, mapper)
     @Bean fun jobs(): AssistantChatJobs = mock(AssistantChatJobs::class.java)
 }
 
@@ -182,6 +190,18 @@ class McpOAuthTest {
         assertEquals("Nieuwe testnotitie", notes.document(doc.id).text)
         assertTrue(notes.versions(doc.id).any { it.text == "Nieuwe testnotitie" })
     }
+    @Test fun `directe MCP scope schema en retry worden ook aan HTTP grens gecontroleerd`() {
+        assertEquals(403, rpc(access("notes:read"), "garden_test_write", mapOf("requestId" to "http-test")).status)
+        val token = access("garden:write")
+        val invalid = rpc(token, "garden_test_write").contentAsString
+        assertTrue(invalid.contains("-32602"))
+        val first = rpc(token, "garden_test_write", mapOf("requestId" to "http-test")).contentAsString
+        val second = rpc(token, "garden_test_write", mapOf("requestId" to "http-test")).contentAsString
+        assertEquals(first, second)
+        assertTrue(first.contains("number"))
+        assertFalse(mapper.readTree(first).path("result").path("isError").asBoolean())
+    }
+
     private fun googleToken(nonce: String) = SignedJWT(JWSHeader(JWSAlgorithm.HS256), JWTClaimsSet.Builder().claim("nonce", nonce).build()).also { it.sign(MACSigner(ByteArray(32) { 17 })) }.serialize()
     @Test fun `echte loginpoort nonce eigenaar en eenmaligheid`() {
         val page = mvc.perform(get("/mcp/login").secure(true)).andReturn()

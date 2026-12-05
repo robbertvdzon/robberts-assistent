@@ -8,3 +8,6 @@ secrets.env
 # zijn write-only en dit is de enige plek om 'm terug te vinden.
 .keys/
 .idea
+
+# Gegenereerde Modulith-documentatie van backendtests.
+/build/

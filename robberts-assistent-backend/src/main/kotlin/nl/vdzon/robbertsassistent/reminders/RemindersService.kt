@@ -20,6 +20,11 @@ class RemindersService(private val repository: ReminderRepository) {
     /** Alle reminders, oplopend op tijd. */
     fun list(): List<Reminder> = repository.all().sortedBy { it.dueAt }
 
+    fun update(id: String, message: String, at: Instant, recurrence: Recurrence? = null): Reminder {
+        val current = list().singleOrNull { it.id == id } ?: error("Onbekend id")
+        return repository.save(current.copy(message = message, dueAt = at, recurrence = recurrence))
+    }
+
     fun delete(id: String) = repository.delete(id)
 
     fun due(now: Instant): List<Reminder> = repository.due(now)
