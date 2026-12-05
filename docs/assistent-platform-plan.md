@@ -1,5 +1,11 @@
 # Plan: Robberts assistent als centrale ingang
 
+**Nieuw voorstel, 5 december 2026:** Robbert wil één MCP-ingang via Robberts assistent en
+beveiligde REST-besturing van echte Codex-/Claude-UI-gesprekken. Het actuele onderzoek,
+de volledige bedieningsmatrix en de OpenShift-inventaris staan in
+[bediening-en-native-sessies-2026-12-05.md](bediening-en-native-sessies-2026-12-05.md).
+Dit is nog geen uitgevoerde migratie; vooral Claude Desktop-pariteit moet eerst worden bewezen.
+
 Dit document legt het overeengekomen doelontwerp, de grenzen en de nog uit te voeren stappen vast. Het is geen verklaring dat alles al werkt of op productie staat.
 
 **Bijgesteld ontwerp, 2 december 2026:** Robbert heeft gekozen voor twee aparte OAuth-MCP-koppelingen: één in robberts-assistent voor applicatiefuncties en één in agent-runtime voor AI-/codewerk. Desktop Commander wordt hiervoor niet gebruikt. Claude bouwt niet verder; Codex voert de implementatie uit. De actuele implementatie, rechten en activeringsstappen staan in [mcp-koppeling.md](mcp-koppeling.md). De secties hieronder bewaren het eerdere ontwerp met directe desktopsessies; die routes zijn hierdoor achterhaald en zijn geen instructie om Desktop Commander te activeren.
