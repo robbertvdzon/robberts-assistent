@@ -120,11 +120,23 @@ alleen-lezen; MCP maakt ze niet ongemerkt schrijfbaar.
 Op 5 december zijn 23 van 25 live verbindingstests vanuit de echte productiebackend groen.
 Daaronder native-agents (mTLS), Argo, bank, facturatie, Firestore/storage, Google, OpenShift,
 HKH, Product Factory en Personal News Feed. Dit zijn verbindingstests, geen bewijs dat alle
-171 functies afzonderlijk in ChatGPT zijn uitgevoerd. De twee afwijkingen: de oude Runtime-
-koppeling antwoordt HTTP500 en de Software Factory-storylijst is groter dan de 2 MB-grens.
-De vervangende native route werkt; de oude Runtime-MCP blijft nog actief tot de nieuwe route
+171 functies afzonderlijk in ChatGPT zijn uitgevoerd. De twee afwijkingen: de algemene Runtime-
+verbindingstest antwoordt HTTP500 door een ontbrekend verplicht `taskType`-argument en de Software Factory-storylijst is groter dan de 2 MB-grens.
+Deze ping is gecorrigeerd in de opvolg-PR; de gewone AI-route blijft bestaan voor appfuncties.
+De aparte native codeagentroute werkt; de oude Runtime-MCP blijft nog actief tot de nieuwe route
 met de echte ChatGPT-connector is bewezen.
 
 De toestemmingspagina is via de gewone Google-login van de eigenaar bereikbaar en vraagt de
 nieuwe scopes aan. Die zijn nog niet goedgekeurd. De echte telefoonfoto, app-/telefoonsynchronisatie
 en native desktopzichtbaarheid zijn nog niet van begin tot eind bevestigd.
+
+ChatGPT heeft op 5 december expliciet toestemming gekregen voor alle 41 aangevraagde scopes.
+De echte ChatGPT-connector heeft daarna `sessions_capabilities` en beide `sessions_read`-
+aanroepen succesvol uitgevoerd; overeenkomstige MCP-toolcalls staan in de backendlog.
+De eigen OS-bestandscontrole had beide synthetische bewijsbestanden al onafhankelijk bevestigd.
+
+Ook de echte `sessions_start`-route vanuit ChatGPT is bewezen: één Codex-sessie
+`01a245ef-7405-7fb0-8404-e9cdace1050d` en één Claude-sessie
+`256af5ec-c64b-4070-a170-b72040ae17c4` gaven de exact gevraagde synthetische testtekst terug.
+Backendlogs bevestigen de twee starts en het teruglezen. Er zijn geen productiegegevens of
+codewijzigingen voor deze modelproef gebruikt.

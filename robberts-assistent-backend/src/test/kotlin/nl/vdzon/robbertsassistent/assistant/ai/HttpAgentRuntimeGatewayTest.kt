@@ -58,7 +58,7 @@ class HttpAgentRuntimeGatewayTest {
                 }
             }
             "GET /v2/jobs/j1/result" -> reply(ex, 200, """{"result":{"reply":"hoi","toolCalls":[]}}""")
-            "GET /v2/execution-options" -> reply(ex, 200, "{}")
+            "GET /v2/execution-options" -> if (ex.requestURI.rawQuery == "taskType=STRUCTURED_GENERATION") reply(ex, 200, "{}") else reply(ex, 400, "{}")
             else -> reply(ex, 404)
         }
     }

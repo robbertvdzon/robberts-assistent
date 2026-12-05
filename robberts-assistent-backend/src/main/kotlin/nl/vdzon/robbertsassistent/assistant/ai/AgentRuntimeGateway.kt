@@ -147,7 +147,7 @@ class HttpAgentRuntimeGateway(
 
     override fun ping(): Pair<Boolean, String> {
         if (token.isBlank()) return false to "geen token (mock actief)"
-        val response = send(HttpRequest.newBuilder(uri("/v2/execution-options")).GET().timeout(Duration.ofSeconds(10)))
+        val response = send(HttpRequest.newBuilder(uri("/v2/execution-options?taskType=STRUCTURED_GENERATION")).GET().timeout(Duration.ofSeconds(10)))
         return if (response.statusCode() in 200..299) true to "token geldig ($execution)" else false to "HTTP ${response.statusCode()}"
     }
 
