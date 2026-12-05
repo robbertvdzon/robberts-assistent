@@ -3,8 +3,9 @@
 Datum: 5 december 2026. Volledige scope: [bedieningsplan](bediening-en-native-sessies-2026-12-05.md).
 Deze tabel onderscheidt broncode, productie en de ChatGPT-koppeling. PR58 is gemerged en de
 backend draait als `sha-4139f0a`; Argo CD meldt Synced/Healthy op manifestcommit `6bd0117`.
-De nieuwe catalogus telt 161 directe tools naast de 10 bestaande. ChatGPT heeft de nieuwe
-scopes opgehaald; de nieuwe OAuth-toestemming is nog niet gegeven.
+De nieuwe catalogus telt 161 directe tools naast de 10 bestaande. ChatGPT heeft op 5 december
+expliciete toestemming gekregen voor alle 41 aangevraagde scopes. De laatste backend is
+`sha-7b9490e`; bank en facturatie blijven alleen-lezen.
 
 | Onderdeel | Gebouwd en uitgerold | Nog te controleren / beperkingen |
 |---|---|---|
@@ -25,8 +26,8 @@ scopes opgehaald; de nieuwe OAuth-toestemming is nog niet gegeven.
 | Home Assistant | Toestanden, toegestane acties en begrensde apparaatbediening | Normale status-API met eigen ingress-CA/hostnamecontrole live HTTP200; geen apparaatmutatie voor test uitgevoerd |
 | OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus v2, workload-/log-RBAC en eigen read-only databaseaccount met metadataviews ingericht; TLS/privileges op acht databases live gecontroleerd |
 | Argo CD/GitHub schrijven | Argo status/sync met roterend eigen API-account; GitHub gerichte runs/PR-acties via bestaande SF-auth | Argo can-i bewijst begrenzing; SF PR540 incl. volledige verify groen en uitgerold; echte MCP-controle na backenduitrol, geen productiemutaties als test |
-| Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Productiebackend bereikt Mac-server via mTLS; beide providers hebben lokaal echte bestanden gelezen/geschreven. Nieuwe OAuth-rechten, desktopzichtbaarheid en echte reboot nog controleren |
-| Runtime MCP verwijderen | Bewust nog actief | Pas na bewezen vervangende native route; bestaande Runtime-jobdienst behouden |
+| Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Productiebackend bereikt Mac-server via mTLS. De echte ChatGPT-MCP heeft beide providers gestart en teruggelezen; aparte bestandsproef bevestigt lezen/schrijven. Desktopzichtbaarheid en echte reboot nog controleren |
+| Runtime MCP verwijderen | Agent Runtime PR11 gemerged en uitgerold; `AR_MCP_ENABLED=false`, Argo Synced/Healthy | Pluginbeheer meldt de aparte Runtime-plugin niet meer geïnstalleerd; gewone v2-jobdienst behouden |
 
 ## Beveiliging en inrichting
 
@@ -140,3 +141,18 @@ Ook de echte `sessions_start`-route vanuit ChatGPT is bewezen: één Codex-sessi
 `256af5ec-c64b-4070-a170-b72040ae17c4` gaven de exact gevraagde synthetische testtekst terug.
 Backendlogs bevestigen de twee starts en het teruglezen. Er zijn geen productiegegevens of
 codewijzigingen voor deze modelproef gebruikt.
+
+## Aanvullende echte MCP-controles
+
+Vanuit de bestaande ChatGPT-testchat slagen ook `openshift_read` (deployments),
+`argocd_application_read` (Synced/Healthy), `hkh_usage`, `feed_read` (50 kaartjes met cursor),
+`home_states`, `home_allowed_actions` en `garden_beds_list`. Geen apparaat- of tuinmutaties
+als test uitgevoerd. Nog niet bewezen: originele nieuwe telefoonfoto herkennen en opslaan,
+app-/telefoonsynchronisatie van alle mutaties, zichtbaarheid van native sessies in de desktopapps
+en starten na een echte reboot.
+
+Na uitrol van de Runtime-pingcorrectie slagen 24/25 verbindingstests. De overgebleven fout is
+gevonden bij het doorlezen van alle storypagina’s: bestaande projectkeys bevatten koppeltekens
+zoals `hkh-autopilot-7`. Zowel producent als client krijgen dezelfde begrensde validatie, en
+de regressietests gebruiken nu dit echte keypatroon. De gewone modelcatalogus van Runtime
+antwoordt HTTP200; de native sessieroute is hiervan onafhankelijk.

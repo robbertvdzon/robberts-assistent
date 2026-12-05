@@ -50,7 +50,7 @@ class BridgeSoftwareFactoryClient(
             results += parseStories(page).stories
             val next = page.path("nextCursor").takeUnless { it.isMissingNode || it.isNull }?.asText()
                 ?: return FactoryStoriesResult(results)
-            require(next.matches(Regex("[A-Za-z][A-Za-z0-9_]*-[0-9]+")) && seen.add(next)) { "Ongeldige storypaginering" }
+            require(next.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,80}-[0-9]{1,12}")) && seen.add(next)) { "Ongeldige storypaginering" }
             cursor = next
         }
         error("Storyoverzicht heeft meer dan 2000 stories; gebruik de gepagineerde MCP-tool")
@@ -66,7 +66,7 @@ class BridgeSoftwareFactoryClient(
 
     override fun request(method: String, path: String, body: JsonNode?): JsonNode {
         require(path.startsWith("/api/v1/") && !path.contains("..") && !path.contains("#") && !path.contains('\\'))
-        require(!path.contains("?") || path.matches(Regex("/api/v1/stories/assistant-page\\?after=[A-Za-z][A-Za-z0-9_]*-[0-9]+")))
+        require(!path.contains("?") || path.matches(Regex("/api/v1/stories/assistant-page\\?after=[A-Za-z][A-Za-z0-9_-]{0,80}-[0-9]{1,12}")))
         require(method in setOf("GET", "POST"))
         val token = sessionToken()
         val request = HttpRequest.newBuilder(URI.create("$baseUrl$path"))
