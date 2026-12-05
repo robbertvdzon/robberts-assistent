@@ -1,9 +1,12 @@
 # Directe MCP-bediening: bouwstatus
 
 Datum: 5 december 2026. Volledige scope: [bedieningsplan](bediening-en-native-sessies-2026-12-05.md).
-Deze tabel onderscheidt broncode en aansluiting. Nieuwe tools zijn nog niet in productie uitgerold.
+Deze tabel onderscheidt broncode, productie en de ChatGPT-koppeling. PR58 is gemerged en de
+backend draait als `sha-4139f0a`; Argo CD meldt Synced/Healthy op manifestcommit `6bd0117`.
+De nieuwe catalogus telt 161 directe tools naast de 10 bestaande. ChatGPT heeft de nieuwe
+scopes opgehaald; de nieuwe OAuth-toestemming is nog niet gegeven.
 
-| Onderdeel | Gebouwd in deze branch | Nog te doen vóór gereedmelding |
+| Onderdeel | Gebouwd en uitgerold | Nog te controleren / beperkingen |
 |---|---|---|
 | Directe MCP-laag | Strikte JSON-schema's, scopes, capabilitycatalogus; geen routeringsmodel | Integratietest met de echte ChatGPT-connector na deployment |
 | Schrijfacties | Duurzame Firestore-claim, AES-versleuteld antwoord, stabiele requestId, geen automatische herhaling bij onzekere uitkomst | Claims blijven zonder document-TTL bestaan; productiecontrole na uitrol |
@@ -14,15 +17,15 @@ Deze tabel onderscheidt broncode en aansluiting. Nieuwe tools zijn nog niet in p
 | Reminders/alarmen | Volledige ids; lijst, aanmaken, aanpassen, verwijderen | App-/telefoonsynchronisatie controleren |
 | Voeding/dagboek/weer/agenda/documenten/maaier/nieuws/Strava | Rechtstreekse adapters voor bestaande servicetools; bestaande domein-AI bij maaltijden/correcties expliciet gemarkeerd | Extra directe maaltijd-/referentie-/geheugenacties, check-ins en dutjes zijn toegevoegd; live appvergelijking na uitrol |
 | Briefing/koppelingen/nachtchecks/watches | Cache lezen zonder model, expliciete refresh, statussen en watchacties | Volledige instellingenpariteit controleren |
-| Facturatie | MCP uitsluitend leesrecht met expliciete administratielijst; nieuw zuiver snapshotendpoint in facturatie-repo | Zuiver snapshot uitgerold en via TLS gelezen; detail/concept-uitbreiding volgt met eigen PR; eigen administratie ingesteld |
-| Software Factory | Stories/projecten/details/acties lezen; story maken, aanpassen, starten/queuen en commando's | Open vragen/verdere instellingen; live contractcontrole |
+| Facturatie | MCP uitsluitend leesrecht met expliciete administratielijst; nieuw zuiver snapshotendpoint in facturatie-repo | Facturatie PR2 gemerged en uitgerold; eigen snapshot inclusief concepten én detail via TLS HTTP200/no-store; geen PDF-download |
+| Software Factory | Stories/projecten/details/acties lezen; story maken, aanpassen, starten/queuen en commando's | Normale login en GitHub-leesroute HTTP200. Volledige storylijst overschrijdt de veilige limiet; compacte gepagineerde route in opvolg-PR, nog niet uitgerold |
 | Product Factory | Producten/opdrachten/epics/vragen/processen lezen en gerichte schrijfacties met versie/idempotentie | Normale Google-login + alle geteste productonderdelen HTTP200; gerichte signalering/versies/goedkeuring/doorgifte toegevoegd; gebruikers-/credentialbeheer niet geëxposeerd |
-| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Normale login/instellingen/bronnen/opdrachten/podcasts HTTP200; categorie- en podcastbronbeheer toegevoegd; grote artikellijst via nieuwe paginering/detaillezing in PNF PR243 |
+| Personal News Feed | Artikelen/instellingen/bronnen/opdrachten/podcasts lezen; artikelacties, RSS, zoekopdrachten en podcasts | Normale login/instellingen/bronnen/opdrachten/podcasts HTTP200; categorie- en podcastbronbeheer toegevoegd; PNF PR243 gemerged/uitgerold; nieuwe pagina-API live HTTP200 |
 | HKH | Adminstatistieken, requests, alle centrale workflowlogcategorieën/detail/filters | Normale Google-login + adminlees-API live HTTP200; paginering/freshness verder controleren |
 | Home Assistant | Toestanden, toegestane acties en begrensde apparaatbediening | Normale status-API met eigen ingress-CA/hostnamecontrole live HTTP200; geen apparaatmutatie voor test uitgevoerd |
 | OpenShift/databases/GitHub lezen | Directe MCP-adapters voor bestaande beperkte leespoorten | Namespacecatalogus v2, workload-/log-RBAC en eigen read-only databaseaccount met metadataviews ingericht; TLS/privileges op acht databases live gecontroleerd |
 | Argo CD/GitHub schrijven | Argo status/sync met roterend eigen API-account; GitHub gerichte runs/PR-acties via bestaande SF-auth | Argo can-i bewijst begrenzing; SF PR540 incl. volledige verify groen en uitgerold; echte MCP-controle na backenduitrol, geen productiemutaties als test |
-| Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Backend uitrollen, connectorrechten vernieuwen; desktopzichtbaarheid en echte reboot apart controleren |
+| Native Codex/Claude | Eigen native sessies via officiële APIs; mTLS REST-service draait op MacBook-server; start, lezen en vervolgen na adapterherstart live bewezen | Productiebackend bereikt Mac-server via mTLS; beide providers hebben lokaal echte bestanden gelezen/geschreven. Nieuwe OAuth-rechten, desktopzichtbaarheid en echte reboot nog controleren |
 | Runtime MCP verwijderen | Bewust nog actief | Pas na bewezen vervangende native route; bestaande Runtime-jobdienst behouden |
 
 ## Beveiliging en inrichting
@@ -111,3 +114,17 @@ claims vóór de normale REST-aanroep. Runpogingen en PR-HEAD/checks worden geco
 alleen PR-merge heeft daarnaast de atomische verwachte-HEAD-voorwaarde bij GitHub. Geen vrije
 URL-proxy, shell, workflowdefinitie- of secretbeheer. Bestaande kalender-/Docs-koppelingen zijn
 alleen-lezen; MCP maakt ze niet ongemerkt schrijfbaar.
+
+## Productiecontrole na uitrol
+
+Op 5 december zijn 23 van 25 live verbindingstests vanuit de echte productiebackend groen.
+Daaronder native-agents (mTLS), Argo, bank, facturatie, Firestore/storage, Google, OpenShift,
+HKH, Product Factory en Personal News Feed. Dit zijn verbindingstests, geen bewijs dat alle
+171 functies afzonderlijk in ChatGPT zijn uitgevoerd. De twee afwijkingen: de oude Runtime-
+koppeling antwoordt HTTP500 en de Software Factory-storylijst is groter dan de 2 MB-grens.
+De vervangende native route werkt; de oude Runtime-MCP blijft nog actief tot de nieuwe route
+met de echte ChatGPT-connector is bewezen.
+
+De toestemmingspagina is via de gewone Google-login van de eigenaar bereikbaar en vraagt de
+nieuwe scopes aan. Die zijn nog niet goedgekeurd. De echte telefoonfoto, app-/telefoonsynchronisatie
+en native desktopzichtbaarheid zijn nog niet van begin tot eind bevestigd.

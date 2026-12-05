@@ -342,3 +342,10 @@ reboot uitgevoerd en geen garantie vóór FileVault-ontgrendeling.
 | `weather_get_wind_waterinfo_ijmuiden` | `weather:read` | Lezen |
 | `weather_get_wind_windfinder_ijmuiden` | `weather:read` | Lezen |
 
+
+## Productiestatus op 5 december
+
+PR58 is uitgerold (`sha-4139f0a`, Argo Synced/Healthy). Verbindingstests slagen voor 23/25
+koppelingen. Dit is geen volledige functietest. Nieuwe ChatGPT-scopes wachten op toestemming;
+de actuele [bouw- en aansluitstatus](directe-mcp-voortgang.md) noemt de resterende controles.
+Software Factory krijgt een compacte gepagineerde lijst omdat de gewone storylijst te groot is.
