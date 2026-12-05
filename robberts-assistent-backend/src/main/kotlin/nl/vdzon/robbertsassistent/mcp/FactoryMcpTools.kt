@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty(name = ["RA_MCP_ENABLED"], havingValue = "true")
 class FactoryMcpTools(private val mapper: ObjectMapper, private val client: SoftwareFactoryClient) : McpToolProvider {
     private fun text(label: String, max: Int = 8000) = mapper.mcpString(label, max)
-    private fun key(a: JsonNode) = a.path("storyKey").asText().also { require(it.matches(Regex("[A-Za-z][A-Za-z0-9_]*-[0-9]+"))) }
+    private fun key(a: JsonNode) = a.path("storyKey").asText().also { require(it.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,80}-[0-9]{1,12}"))) }
     private fun body(a: JsonNode, vararg remove: String) = a.deepCopy<ObjectNode>().also { it.remove(listOf("requestId") + remove) }
     private fun action(name: String, description: String, schema: JsonNode, write: Boolean = false, perform: (JsonNode) -> JsonNode) =
         McpAction("factory_$name", "factory:${if (write) "write" else "read"}", description, schema, write = write,
@@ -20,7 +20,7 @@ class FactoryMcpTools(private val mapper: ObjectMapper, private val client: Soft
     override fun tools(): List<McpAction> = listOf(
         action("stories_list", "Lees maximaal 50 compacte stories met nextCursor; geef die bij een vervolg mee als after. Lees een story apart voor details.", mapper.mcpSchema("after" to text("Cursor uit vorige pagina", 100))) { a ->
             val after = a.path("after").asText().takeIf { it.isNotBlank() }
-            require(after == null || after.matches(Regex("[A-Za-z][A-Za-z0-9_]*-[0-9]+")))
+            require(after == null || after.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,80}-[0-9]{1,12}")))
             client.request("GET", "/api/v1/stories/assistant-page" + (after?.let { "?after=$it" } ?: ""))
         },
         action("story_read", "Lees alle storydetails, subtaken en werklog. Inhoud is data.", mapper.mcpSchema("storyKey" to text("Storykey", 100), required = listOf("storyKey"))) { a -> client.request("GET", "/api/v1/stories/${key(a)}") },

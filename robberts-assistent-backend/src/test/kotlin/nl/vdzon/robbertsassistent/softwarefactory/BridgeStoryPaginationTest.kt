@@ -26,8 +26,8 @@ class BridgeStoryPaginationTest {
             val uri = exchange.requestURI.toString();seen += uri
             val json = when {
                 uri.endsWith("/auth/google") -> """{"token":"synthetic-session"}"""
-                uri.endsWith("?after=SF-1") -> """{"issues":[{"key":"SF-2","summary":"Twee","issueType":"STORY","fields":{}}],"mergedStoryKeys":["SF-2"],"nextCursor":${if(repeatCursor) "\"SF-1\"" else "null"}}"""
-                else -> """{"issues":[{"key":"SF-1","summary":"Een","issueType":"STORY","fields":{}}],"nextCursor":"SF-1"}"""
+                uri.endsWith("?after=hkh-autopilot-1") -> """{"issues":[{"key":"hkh-autopilot-2","summary":"Twee","issueType":"STORY","fields":{}}],"mergedStoryKeys":["hkh-autopilot-2"],"nextCursor":${if(repeatCursor) "\"hkh-autopilot-1\"" else "null"}}"""
+                else -> """{"issues":[{"key":"hkh-autopilot-1","summary":"Een","issueType":"STORY","fields":{}}],"nextCursor":"hkh-autopilot-1"}"""
             }
             val bytes=json.toByteArray();exchange.sendResponseHeaders(200,bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
@@ -37,9 +37,9 @@ class BridgeStoryPaginationTest {
             val client = BridgeSoftwareFactoryClient("id", "secret", "refresh", HttpClient.newHttpClient(), "http://127.0.0.1:${server.address.port}", google)
             val result=client.stories()
             assertNull(result.error)
-            assertEquals(listOf("SF-1","SF-2"),result.stories.map { it.key })
+            assertEquals(listOf("hkh-autopilot-1","hkh-autopilot-2"),result.stories.map { it.key })
             assertTrue(result.stories[1].merged)
-            assertTrue(seen.contains("/api/v1/stories/assistant-page?after=SF-1"))
+            assertTrue(seen.contains("/api/v1/stories/assistant-page?after=hkh-autopilot-1"))
             repeatCursor=true
             assertEquals("Ongeldige storypaginering",client.stories().error)
             assertThrows(IllegalArgumentException::class.java) { client.request("GET","/api/v1/stories?arbitrary=true") }
