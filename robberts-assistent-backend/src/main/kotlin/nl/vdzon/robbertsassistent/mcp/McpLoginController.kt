@@ -97,7 +97,7 @@ google.accounts.id.renderButton(document.getElementById('google'),{theme:'outlin
         val checkboxes = scopes.joinToString("") { "<p><label><input type=checkbox name=scope value=\"${htmlEscape(it)}\" checked>${htmlEscape(descriptions.getValue(it))}</label></p>" }
         return """<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Toestemming voor ChatGPT</title></head>
 <body><main><h1>ChatGPT toegang geven tot Robberts assistent</h1><p>Kies wat ChatGPT mag doen. De resultaten kunnen in je ChatGPT-gesprek terechtkomen.</p>
-<p>Een toegangstoken geldt 10 minuten. De verbinding kan maximaal 7 dagen worden vernieuwd. Je kunt de verbinding intrekken.</p>
+<p>Je hoeft niet bij elke vraag opnieuw toestemming te geven. ChatGPT vernieuwt het tijdelijke toegangstoken van 10 minuten automatisch. De koppeling stopt 7 dagen na het verbinden; daarna moet je opnieuw koppelen. Je kunt de verbinding altijd eerder intrekken.</p>
 <form method="post" action="/oauth2/authorize"><input type="hidden" name="client_id" value="${htmlEscape(clientId)}"><input type="hidden" name="state" value="${htmlEscape(state)}">
 $checkboxes<button type="submit">Deze rechten toestaan</button></form>
 <form method="post" action="/oauth2/authorize"><input type="hidden" name="client_id" value="${htmlEscape(clientId)}"><input type="hidden" name="state" value="${htmlEscape(state)}"><button type="submit">Weigeren</button></form></main></body></html>"""
