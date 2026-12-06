@@ -144,7 +144,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Bedrag'),
         '3500,25',
       );
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(SwitchListTile).first);
       await tester.tap(find.text('Opslaan'));
       await tester.pumpAndSettle();
       expect(api.saved['items'], hasLength(1));

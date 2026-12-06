@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'api_client.dart';
+import 'bank_category_panel.dart' show BankNeedBar, bankMonthKey;
 
 const _months = [
   'Januari',
@@ -119,6 +120,7 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
   bool _loading = true, _saving = false, _dirty = false;
   String? _error;
   int _version = 0;
+  Map<String, dynamic>? _averages;
   Color get _teal => Theme.of(context).colorScheme.primary;
   Color get _muted => Theme.of(context).colorScheme.onSurfaceVariant;
   @override
@@ -159,6 +161,7 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
         _plan = {...data, 'year': year};
         _dirty = false;
       });
+      _loadAverages(version);
     } catch (_) {
       if (mounted && version == _version) {
         setState(
@@ -167,6 +170,21 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
       }
     } finally {
       if (mounted && version == _version) setState(() => _loading = false);
+    }
+  }
+
+  /// Gemiddelde uitgaven over de laatste twaalf hele maanden, als voorstel voor de budgetten.
+  Future<void> _loadAverages(int version) async {
+    final now = DateTime.now();
+    try {
+      final data = await widget.api.getJson(
+        '/api/v1/banking/compare?from=${bankMonthKey(DateTime(now.year, now.month - 12))}&to=${bankMonthKey(DateTime(now.year, now.month - 1))}',
+      );
+      if (mounted && version == _version && data['rows'] is List) {
+        setState(() => _averages = data);
+      }
+    } catch (_) {
+      // Het voorstel is een hulpmiddel; zonder blijft de planning gewoon bruikbaar.
     }
   }
 
@@ -342,6 +360,8 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
     var kind = existing?['kind'] as String? ?? 'EXPENSE';
     var certainty = existing?['certainty'] as String? ?? 'ESTIMATE';
     var annual = existing?['annual'] == true;
+    var holiday = existing?['holiday'] == true;
+    final day = TextEditingController(text: '${existing?['day'] ?? ''}');
     final form = GlobalKey<FormState>();
     final accepted = await showDialog<bool>(
       context: context,
@@ -404,6 +424,23 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
                       ),
                       onChanged: (v) => update(() => month = v!),
                     ),
+                    TextFormField(
+                      controller: day,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Dag van de maand (optioneel)',
+                        helperText:
+                            'Voor de saldoprognose; zonder dag rekent die met de 15e.',
+                        helperMaxLines: 2,
+                      ),
+                      validator: (v) {
+                        if ((v ?? '').trim().isEmpty) return null;
+                        final value = int.tryParse(v!.trim());
+                        return value == null || value < 1 || value > 31
+                            ? 'Vul een dag van 1 t/m 31 in.'
+                            : null;
+                      },
+                    ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
@@ -435,6 +472,12 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
                       value: annual,
                       onChanged: (v) => update(() => annual = v),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Dit is een vakantie'),
+                      value: holiday,
+                      onChanged: (v) => update(() => holiday = v),
+                    ),
                     const Text(
                       'Een aanbetaling en restant voeg je toe als twee bedragen in hun eigen betaalmaand.',
                     ),
@@ -461,6 +504,9 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
     if (accepted == true && mounted) {
       final plan = _copy(_plan!), items = _items(_plan!);
       final item = <String, dynamic>{
+        ...?existing,
+        'day': int.tryParse(day.text.trim()),
+        'holiday': holiday,
         'id':
             existing?['id'] ?? 'plan-${DateTime.now().microsecondsSinceEpoch}',
         'title': title.text.trim(),
@@ -482,7 +528,111 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     title.dispose();
     amount.dispose();
+    day.dispose();
   }
+
+  List<Map<String, dynamic>> get _incomes => (_plan?['incomes'] as List? ?? [])
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .toList();
+
+  Future<void> _editIncome([Map<String, dynamic>? existing]) async {
+    final title = TextEditingController(text: existing?['title'] ?? '');
+    final amount = TextEditingController(text: _input(existing?['amount']));
+    final day = TextEditingController(text: '${existing?['day'] ?? 25}');
+    final form = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          existing == null
+              ? 'Geschat maandinkomen toevoegen'
+              : 'Geschat maandinkomen aanpassen',
+        ),
+        content: SizedBox(
+          width: 440,
+          child: Form(
+            key: form,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: title,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      labelText: 'Van wie of waarvoor?',
+                      hintText: 'Bijvoorbeeld omzet Karen',
+                    ),
+                    validator: (v) => (v ?? '').trim().isEmpty
+                        ? 'Geef een omschrijving.'
+                        : null,
+                  ),
+                  _moneyField('Bedrag per maand', amount),
+                  TextFormField(
+                    controller: day,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Dag van de maand',
+                    ),
+                    validator: (v) {
+                      final value = int.tryParse((v ?? '').trim());
+                      return value == null || value < 1 || value > 31
+                          ? 'Vul een dag van 1 t/m 31 in.'
+                          : null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuleren'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, true);
+            },
+            child: const Text('Opslaan'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) {
+      final incomes = _incomes;
+      final income = <String, dynamic>{
+        ...?existing,
+        'id':
+            existing?['id'] ??
+            'inkomen-${DateTime.now().microsecondsSinceEpoch}',
+        'title': title.text.trim(),
+        'amount': bankPlanCents(amount.text)! / 100,
+        'day': int.parse(day.text.trim()),
+        'estimate': true,
+      };
+      final index = incomes.indexWhere((i) => i['id'] == income['id']);
+      if (index < 0) {
+        incomes.add(income);
+      } else {
+        incomes[index] = income;
+      }
+      await _save(_copy(_plan!)..['incomes'] = incomes);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    title.dispose();
+    amount.dispose();
+    day.dispose();
+  }
+
+  Future<void> _budgetFromAverage(String category, int cents) => _save(
+    _copy(_plan!)
+      ..['budgets'] = {
+        ...Map<String, dynamic>.from(_plan!['budgets'] as Map? ?? {}),
+        category: cents / 100,
+      },
+  );
 
   Future<void> _removeItem(Map<String, dynamic> item) async {
     final confirmed = await showDialog<bool>(
@@ -976,10 +1126,10 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
                                 ),
                               ),
                               Text(
-                                '${_months[(item['month'] as num).toInt() - 1]} · ${item['kind'] == 'INCOME' ? 'inkomst' : 'uitgave'} · ${_money(bankPlanCents(item['amount']) ?? 0)}',
+                                '${item['day'] == null ? '' : '${item['day']} '}${_months[(item['month'] as num).toInt() - 1]} · ${item['kind'] == 'INCOME' ? 'inkomst' : 'uitgave'} · ${_money(bankPlanCents(item['amount']) ?? 0)}',
                               ),
                               Text(
-                                '${item['certainty'] == 'PLANNED' ? 'Zelf gepland' : 'Schatting'}${item['annual'] == true ? ' · jaarlijks' : ' · eenmalig'}',
+                                '${item['certainty'] == 'PLANNED' ? 'Zelf gepland' : 'Schatting'}${item['annual'] == true ? ' · jaarlijks' : ' · eenmalig'}${item['holiday'] == true ? ' · vakantie' : ''}',
                                 style: TextStyle(color: _muted, fontSize: 12),
                               ),
                             ],
@@ -1010,6 +1160,133 @@ class _BankPlanningPanelState extends State<BankPlanningPanel> {
             label: const Text('Jaarbedrag toevoegen'),
           ),
         ),
+        const SizedBox(height: 20),
+        _panel(
+          'Geschat maandinkomen zonder vast patroon',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Voor inkomsten die niet elke maand gelijk zijn, zoals omzet uit facturen. De saldoprognose gebruikt eerst de openstaande facturen en daarna dit maandbedrag. Salaris dat elke maand binnenkomt herkent de prognose zelf.',
+                style: TextStyle(color: _muted),
+              ),
+              for (final income in _incomes)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${income['title']}'),
+                  subtitle: Text(
+                    '${_money(bankPlanCents(income['amount']) ?? 0)} per maand · rond de ${income['day']}e',
+                  ),
+                  onTap: disabled ? null : () => _editIncome(income),
+                  trailing: IconButton(
+                    tooltip: '${income['title']} verwijderen',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: disabled
+                        ? null
+                        : () => _save(
+                            _copy(plan)
+                              ..['incomes'] = _incomes
+                                  .where((i) => i['id'] != income['id'])
+                                  .toList(),
+                          ),
+                  ),
+                ),
+            ],
+          ),
+          action: OutlinedButton.icon(
+            onPressed: disabled || _incomes.length >= 20
+                ? null
+                : () => _editIncome(),
+            icon: const Icon(Icons.add),
+            label: const Text('Maandinkomen toevoegen'),
+          ),
+        ),
+        if (_averages != null) ...[
+          const SizedBox(height: 20),
+          _panel(
+            'Voorstel uit de uitgaven van de laatste 12 maanden',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Per categorie het gemiddelde per maand, met de verdeling noodzakelijk, tussenin en luxe. Neem het gemiddelde over als budget, of kies zelf een lager bedrag.',
+                  style: TextStyle(color: _muted),
+                ),
+                for (final row in (_averages!['rows'] as List).map(
+                  (e) => Map<String, dynamic>.from(e as Map),
+                ))
+                  if (!['REVIEW', 'PENSION'].contains(row['category']))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Builder(
+                        builder: (context) {
+                          final average =
+                              (num.parse('${row['perMonth']}') * 100).round();
+                          final budget = bankPlanCents(
+                            budgets[row['category']],
+                          );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 190,
+                                    child: Text(
+                                      '${row['label']}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  Text('gemiddeld ${_money(average)}'),
+                                  Text(
+                                    budget == null
+                                        ? 'nog geen budget'
+                                        : 'budget ${_money(budget)}',
+                                    style: TextStyle(color: _muted),
+                                  ),
+                                  TextButton(
+                                    onPressed: disabled || average <= 0
+                                        ? null
+                                        : () => _budgetFromAverage(
+                                            '${row['category']}',
+                                            average,
+                                          ),
+                                    child: const Text('Neem gemiddelde over'),
+                                  ),
+                                  TextButton(
+                                    onPressed: disabled
+                                        ? null
+                                        : () =>
+                                              _editBudget('${row['category']}'),
+                                    child: const Text('Zelf kiezen'),
+                                  ),
+                                ],
+                              ),
+                              BankNeedBar(
+                                Map<String, dynamic>.from(
+                                  row['needs'] as Map? ?? {},
+                                ),
+                                height: 8,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                const Divider(height: 28),
+                Text(
+                  'Tips die je bij Categorieën hebt aangevinkt als "meenemen in budget" besparen samen ${_money((num.parse('${_averages!['adoptedSaving'] ?? 0}') * 100).round())} per maand. Verlaag de budgetten hierboven om ze mee te tellen.',
+                  style: TextStyle(color: _muted),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         _panel(
           'Maandbudgetten',

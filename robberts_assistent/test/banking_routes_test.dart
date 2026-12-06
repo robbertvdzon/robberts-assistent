@@ -38,37 +38,26 @@ void main() {
         router.routeInformationProvider.value.uri.queryParameters['category'],
         'INSURANCE',
       );
-      await revealAndTap(tester, find.byTooltip('Vorige maand'));
       final current = router.routeInformationProvider.value.uri;
-      expect(current.queryParameters['month'], '2026-07');
-      expect(current.queryParameters['view'], 'detail');
-      expect(current.queryParameters['category'], 'INSURANCE');
-      expect(find.text('2026-07'), findsOneWidget);
       final restored = current.toString();
       await tester.pumpWidget(const SizedBox());
       router.dispose();
       router = createAppRouter(initialLocation: restored, rootBuilder: page);
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       await tester.pumpAndSettle();
-      expect(find.text('2026-07'), findsOneWidget);
       expect(
         tester
-            .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Categorie uitpluizen'),
-            )
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Categorieën'))
             .selected,
         isTrue,
       );
+      expect(find.text('Verzekeringen'), findsOneWidget);
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Verzekeringen'),
-            )
-            .selected,
-        isTrue,
+        api.requests.where(
+          (r) => r.startsWith('/api/v1/banking/explore?category=INSURANCE&'),
+        ),
+        hasLength(2),
       );
-      expect(find.text('Aanbieders en betalingen'), findsOneWidget);
-      expect(api.requests, contains('/api/v1/banking/month?month=2026-07'));
       await tester.pumpWidget(const SizedBox());
       router.dispose();
     },

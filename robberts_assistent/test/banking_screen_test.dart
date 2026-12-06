@@ -389,7 +389,7 @@ void main() {
     expect(find.textContaining('€ 0'), findsNothing);
   });
 
-  testWidgets('categorie naar aanbieder naar betaling en correctie', (
+  testWidgets('categorie in het maandoverzicht opent het categoriescherm', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1100, 1600));
@@ -402,92 +402,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     await revealAndTap(tester, find.text('Verzekeringen'));
-    expect(find.text('Aanbieders en betalingen'), findsOneWidget);
-    expect(find.textContaining('3 boekingen · netto € 95,00'), findsOneWidget);
-    expect(find.text('Autoverzekering polis TEST-001'), findsNothing);
-    await revealAndTap(tester, find.text('Verzekeraar Test'));
-    expect(find.text('Autoverzekering polis TEST-001'), findsOneWidget);
-    expect(find.text('Inboedelverzekering polis TEST-002'), findsOneWidget);
-    expect(find.text('Premiecorrectie TEST-001'), findsOneWidget);
     expect(
-      find.textContaining('Vaste regel: Herkenbare incasso'),
-      findsOneWidget,
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Categorieën'))
+          .selected,
+      isTrue,
     );
-    await revealAndTap(tester, find.text('Verzekeraar Test · −€ 60,00'));
-    await revealAndTap(
-      tester,
-      find.descendant(
-        of: find.byType(SimpleDialog),
-        matching: find.text('Vervoer'),
+    expect(
+      api.requests.any(
+        (r) => r.startsWith('/api/v1/banking/explore?category=INSURANCE&'),
       ),
+      isTrue,
     );
-    expect(api.writes, [
-      '/api/v1/banking/month/2026-10/transactions/premium-auto/category:TRANSPORT',
-    ]);
-    expect(find.textContaining('2 boekingen · netto € 35,00'), findsOneWidget);
+    expect(find.text('Transacties en regels'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('extra selectie houdt onbekende betalingen apart', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BankingScreen(api: BankApi(), initialMonth: '2026-10'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await revealAndTap(tester, find.text('Overig / extra'));
-    await revealAndTap(tester, find.text('Uitje'));
-    expect(find.text('Uitje · −€ 20,25'), findsOneWidget);
-    expect(find.textContaining('Onbekende winkel ·'), findsNothing);
-    expect(find.textContaining('Eigen rekening ·'), findsNothing);
-    await revealAndTap(
-      tester,
-      find.widgetWithText(ChoiceChip, 'Nog te beoordelen'),
-    );
-    await revealAndTap(tester, find.text('Onbekende winkel'));
-    expect(
-      find.textContaining('Vraag: Waarvoor was deze aankoop?'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Uitje ·'), findsNothing);
-  });
-
-  testWidgets(
-    'kleding heeft eigen detailpagina en is als correctie te kiezen',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1100, 1600));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final api = BankApi()..overrides['review'] = 'CLOTHING';
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BankingScreen(api: api, initialMonth: '2026-10'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await revealAndTap(tester, find.text('Kleding'));
-      expect(
-        find.textContaining('1 boekingen · netto € 70,00'),
-        findsOneWidget,
-      );
-      await revealAndTap(tester, find.text('Onbekende winkel'));
-      await revealAndTap(tester, find.text('Onbekende winkel · −€ 70,00'));
-      await revealAndTap(
-        tester,
-        find.descendant(
-          of: find.byType(SimpleDialog),
-          matching: find.text('Kleding'),
-        ),
-      );
-      expect(api.writes, [
-        '/api/v1/banking/month/2026-10/transactions/review/category:CLOTHING',
-      ]);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
   testWidgets('historiefout laat maandgegevens zichtbaar en biedt herstel', (
     tester,

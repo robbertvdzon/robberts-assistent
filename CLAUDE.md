@@ -197,6 +197,40 @@ via `GET /api/v1/facturatie/invoices` in Meer → Facturen (`lib/invoices_screen
 frontend-nginx geeft `/api/v1/internal/` niet door (404). De oudere factuurcontrole op basis van
 een Rompslomp-export (tab Facturen in Bankzaken) bestaat nog, maar is hiermee overbodig.
 
+**Bezuinigen: categorieën, noodzaak, vergelijken, budget, saldoprognose en maandmail** (6 dec 2026).
+Tab **Categorieën** (`lib/bank_category_panel.dart`, vervangt het maandgebonden "Categorie
+uitpluizen"; `view=detail` in de URL blijft) werkt over een periode in hele maanden (3/5/12 maanden,
+dit jaar, eigen periode) en heeft drie onderdelen. *Transacties en regels*: `GET
+/api/v1/banking/explore?category=&from=&to=` (`BankExplore.kt`) geeft alle boekingen met herkomst
+(`RULE`/`USER`/`AI`/`AUTO`; `BankTransaction.ruleId` wordt bij elke rubricering opnieuw bepaald,
+`builtin` voor de ingebouwde herkenning), de regels van de categorie met aantal en bedrag, en
+voorstellen voor aanbieders zonder regel. Selecteren en verplaatsen gaat via `POST
+/api/v1/banking/move` (zelfde bereik als Indelen: `ONLY`, `MERCHANT`, `TEXT`), ook met het
+toetsenbord (pijltjes, spatie, 1 t/m 9, Z = ongedaan maken). *Noodzaak of luxe*: `BankNeeds`
+(record `needs`) met een label per categorie, aanbieder of losse boeking (boeking gaat voor
+aanbieder, aanbieder voor categorie; geen label is nooit automatisch luxe), `GET`/`PUT
+/api/v1/banking/needs`. *Vergelijken en tips*: `GET /api/v1/banking/compare` zet het gemiddelde per
+maand naast twee Nibud-voorbeeldbegrotingen (`BankReference.kt`: modaal 2019 en ruim nov 2025; het
+zijn voorbeelden, geen gemiddelden, en Vakantie heeft geen referentie), met een eigen verantwoording
+en oordeel per categorie (`PUT /compare/{categorie}`) en AI-tips (`POST /tips/{categorie}`,
+`BankAdvisor` via `BankAiPort.tips`; de AI krijgt alleen aanbieders, bedragen en labels) die je kunt
+meenemen of afwijzen (`PUT /tips/{categorie}/{id}`).
+**Jaarplanning & budget** kreeg per jaarbedrag een dag en een vakantievlag, een lijst geschatte
+maandinkomens (`BankPlanIncome`, voor inkomsten zonder vast patroon) en een budgetvoorstel uit het
+gemiddelde van de laatste twaalf maanden. Tab **Saldoprognose** (`lib/bank_forecast_panel.dart`,
+`BankForecast.kt`, `GET /api/v1/banking/forecast?days=`, `PUT /forecast/settings`): saldo per
+rekening en samen, 120 dagen terug en tot een jaar vooruit. De verwachting bestaat uit vaste
+boekingen die uit de historie blijken (dagelijks, werkdagen, maandelijks), het daggemiddelde van
+losse uitgaven, de jaarplanning, openstaande facturen uit de facturatie-app, het geschatte
+maandinkomen voor de maanden daarna, en afroomregels van de bank (een rekening waarvan het saldo na
+een interne overboeking steeds op hetzelfde bedrag uitkomt). Alles is per bron en per regel uit te
+zetten. Waarschuwing zodra het totaal van alle gekoppelde rekeningen onder de ondergrens komt
+(standaard € 2.000); de beleggingsrekening doet bewust niet mee. De herkenning van vaste boekingen
+en afroomregels is bij de bouw alleen met testgegevens gecontroleerd. Tab **Maandmail**
+(`lib/bank_outbox_panel.dart`, `BankOutbox.kt`, `GET`/`POST /api/v1/banking/outbox`): op de 2e van
+de maand om 7:00 komt de mail over de vorige maand in een outbox (record `outbox`, hooguit 36).
+Versturen bestaat nog niet; ook toegang voor Karen komt later.
+
 ## 5. Koppelingen + het stub/fallback-patroon
 
 Elke koppeling is actief zodra de bijbehorende secret gezet is; anders fallback. Config via

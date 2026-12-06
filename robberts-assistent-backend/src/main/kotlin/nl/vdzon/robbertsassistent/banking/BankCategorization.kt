@@ -13,7 +13,11 @@ import java.util.concurrent.ExecutionException
 import org.springframework.beans.factory.annotation.Value
 
 /** Deze poort krijgt uitsluitend geminimaliseerde betaalinformatie, nooit banktoegang. */
-interface BankAiPort { fun assess(items: List<BankAiItem>): List<BankAiDecision> }
+interface BankAiPort {
+    fun assess(items: List<BankAiItem>): List<BankAiDecision>
+    /** Bezuinigingstips voor één categorie; een lege lijst als er geen AI is. */
+    fun tips(request: BankTipRequest): List<BankTipDraft> = emptyList()
+}
 data class BankAiItem(val id: String, val merchant: String, val description: String, val amounts: List<String>)
 data class BankAiDecision(val id: String, val category: BankCategory, val confidence: Double,
     val needsUser: Boolean, val reason: String, val question: String)
