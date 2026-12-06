@@ -4,6 +4,7 @@ import 'package:robberts_assistent/api_client.dart';
 import 'package:robberts_assistent/bank_category_panel.dart';
 import 'package:robberts_assistent/bank_forecast_panel.dart';
 import 'package:robberts_assistent/bank_outbox_panel.dart';
+import 'package:robberts_assistent/bank_overview_panel.dart';
 
 const _categories = {
   'GROCERIES': 'Boodschappen',
@@ -103,6 +104,11 @@ class _Api extends ApiClient {
             'referenceModal': 390,
             'referenceHigh': 520,
             'referenceNote': 'voeding',
+            'monthly': [20, 40, 60, 80, 300],
+            'min': 20,
+            'max': 300,
+            'typical': 60,
+            'budget': 45,
             'justification': {'note': '', 'verdict': ''},
             'tips': [
               {
@@ -118,6 +124,7 @@ class _Api extends ApiClient {
         'total': 50,
         'referenceSource': 'Nibud',
         'adoptedSaving': 0,
+        'budgetYear': 2027,
       };
     }
     if (uri.path.endsWith('/forecast')) {
@@ -383,6 +390,36 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('periode-overzicht toont min, max, budget en wat er te winnen is', (
+    tester,
+  ) async {
+    final api = _Api();
+    String? opened;
+    await _pump(
+      tester,
+      BankOverviewPanel(api: api, now: now, onCategory: (c) => opened = c),
+      scroll: true,
+    );
+    expect(
+      api.gets,
+      contains('/api/v1/banking/compare?from=2025-12&to=2026-11'),
+    );
+    expect(find.text('Budget 2027'), findsOneWidget);
+    expect(find.text('€ 20,00'), findsOneWidget);
+    expect(find.text('€ 300,00'), findsOneWidget);
+    // Gemiddelde 50 tegenover budget 45: vijf euro te winnen, ook in het totaal.
+    expect(find.text('€ 5,00'), findsNWidgets(2));
+    await tester.tap(find.text('Zonder uitschieters').first);
+    await tester.pumpAndSettle();
+    expect(find.text('€ 15,00'), findsNWidgets(2));
+    await tester.tap(find.text('t.o.v. referentie'));
+    await tester.pumpAndSettle();
+    expect(find.text('binnen doel'), findsOneWidget);
+    await tester.tap(find.text('Boodschappen'));
+    expect(opened, 'GROCERIES');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('outbox maakt de mail over de vorige maand en toont hem', (
     tester,

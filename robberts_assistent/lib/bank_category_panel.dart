@@ -185,9 +185,7 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
     super.initState();
     final initial = widget.initialCategory;
     _category =
-        initial != null &&
-            widget.categories.containsKey(initial) &&
-            initial != 'REVIEW'
+        initial != null && widget.categories.containsKey(initial) && true
         ? initial
         : 'GROCERIES';
     _period = BankPeriod.preset('5', widget.now);
@@ -376,14 +374,15 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
     if (!done || !mounted) return;
     setState(() {
       _selected.clear();
-      _undo = scope == 'ONLY' ? before : null;
+      // Terugzetten naar Nog te beoordelen kan niet: dat is geen keuze maar het ontbreken ervan.
+      _undo = scope == 'ONLY' && _category != 'REVIEW' ? before : null;
       if (scope != 'ONLY') _ruleText.clear();
     });
     _say(
       scope == 'ONLY'
           ? '$count ${count == 1 ? 'boeking' : 'boekingen'} verplaatst naar ${_label(target)}.'
           : 'Regel gemaakt: $count ${count == 1 ? 'boeking valt' : 'boekingen vallen'} nu onder ${_label(target)}.',
-      action: scope == 'ONLY'
+      action: scope == 'ONLY' && _category != 'REVIEW'
           ? SnackBarAction(label: 'Ongedaan maken', onPressed: _undoMove)
           : null,
     );
@@ -631,14 +630,13 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
             onChanged: _busy ? null : (value) => _pickCategory(value!),
             items: [
               for (final entry in widget.categories.entries)
-                if (entry.key != 'REVIEW')
-                  DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(
-                      entry.value,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(
+                    entry.value,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
+                ),
             ],
           ),
           Wrap(
@@ -1511,16 +1509,7 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
 
   Widget _compareTab() {
     final compare = _compare ?? const {};
-    final rows = _list(compare['rows']);
     final reference = _highIncome ? 'referenceHigh' : 'referenceModal';
-    final peak = rows.fold<int>(
-      1,
-      (best, row) => math.max(
-        best,
-        math.max(bankCents(row['perMonth']), bankCents(row[reference])),
-      ),
-    );
-    final scheme = Theme.of(context).colorScheme;
     final own = _compareRow(_category);
     final tips = _list(own?['tips']);
     final ownReference = own?[reference];
@@ -1537,7 +1526,8 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    'Wij tegenover een vergelijkbaar huishouden',
+                    '${_label(_category)}: ${_money(own?['perMonth'] ?? 0)} per maand'
+                    '${ownReference == null ? '' : ' tegenover ${_money(ownReference)}'}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   SegmentedButton<bool>(
@@ -1552,130 +1542,15 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
                   ),
                 ],
               ),
-              Text(
-                'Gemiddeld per maand over ${_period.label}. De streep is het referentiebedrag. Klik een categorie voor uitleg en tips.',
-                style: TextStyle(color: _muted, fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              for (final row in rows)
-                InkWell(
-                  onTap: row['category'] == 'REVIEW'
-                      ? null
-                      : () => _pickCategory('${row['category']}'),
-                  child: Container(
-                    color: row['category'] == _category ? bankTint : null,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          child: Text(
-                            '${row['label']}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, box) => SizedBox(
-                              height: 22,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Positioned.fill(
-                                    top: 4,
-                                    bottom: 4,
-                                    child: Container(
-                                      color: const Color(0xFFECEEF0),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    left: 0,
-                                    top: 4,
-                                    bottom: 4,
-                                    width:
-                                        box.maxWidth *
-                                        math.max(
-                                          0,
-                                          bankCents(row['perMonth']),
-                                        ) /
-                                        peak,
-                                    child: Container(color: scheme.primary),
-                                  ),
-                                  if (row[reference] != null)
-                                    Positioned(
-                                      left:
-                                          box.maxWidth *
-                                              bankCents(row[reference]) /
-                                              peak -
-                                          1.5,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: 3,
-                                      child: Container(color: scheme.onSurface),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 92,
-                          child: Text(
-                            _money(row['perMonth']),
-                            textAlign: TextAlign.right,
-                          ),
-                        ),
-                        SizedBox(
-                          width: 84,
-                          child: Text(
-                            row[reference] == null
-                                ? '—'
-                                : _money(row[reference]),
-                            textAlign: TextAlign.right,
-                            style: TextStyle(color: _muted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              if (own != null && own['monthly'] is List)
+                Text(
+                  'Laagste maand ${_money(own['min'])} · hoogste ${_money(own['max'])} · zonder uitschieters ${_money(own['typical'])}'
+                  '${own['budget'] == null ? '' : ' · budget ${_money(own['budget'])}'}',
+                  style: TextStyle(color: _muted, fontSize: 12),
                 ),
-              const Divider(),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Totaal uitgaven',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Text(
-                    _money(compare['total']),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(width: 84),
-                ],
-              ),
-              const SizedBox(height: 8),
               Text(
-                'Bron referentie: ${compare['referenceSource'] ?? ''}',
+                'Alle categorieën naast elkaar staan op de tab Periode-overzicht. Bron referentie: ${compare['referenceSource'] ?? ''}',
                 style: TextStyle(color: _muted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _card(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${_label(_category)}: ${_money(own?['perMonth'] ?? 0)} per maand'
-                '${ownReference == null ? '' : ' tegenover ${_money(ownReference)}'}',
-                style: Theme.of(context).textTheme.titleMedium,
               ),
               if ('${own?['referenceNote'] ?? ''}'.isNotEmpty)
                 Text(

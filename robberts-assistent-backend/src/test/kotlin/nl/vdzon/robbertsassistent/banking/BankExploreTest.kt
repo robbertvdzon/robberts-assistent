@@ -89,6 +89,19 @@ class BankExploreTest {
         assertEquals(BigDecimal("390"), row.referenceModal)
         assertEquals("Bewust biologisch", row.justification.note)
         assertEquals(BigDecimal("25"), result.adoptedSaving)
+        assertEquals(2, row.monthly.size)
+        assertEquals(BigDecimal("145.00"), row.min + row.max)
+        assertEquals(row.max, row.typical)
+        assertNull(row.budget)
+        bank.savePlanning(owner, 2027, BankPlanning(2027, budgets = mapOf(BankCategory.GROCERIES to BigDecimal("60"))))
+        val budgeted = bank.compare(owner, "2026-10", "2026-11")
+        assertEquals(BigDecimal("60.00"), budgeted.rows.single { it.category == BankCategory.GROCERIES }.budget)
+        assertEquals(2027, budgeted.budgetYear)
+    }
+
+    @Test fun `typische maand laat de hoogste en laagste maand weg`() {
+        assertEquals(BigDecimal("110.00"), bankTypical(listOf("100", "900", "120", "0", "110").map(::BigDecimal)))
+        assertEquals(BigDecimal("120"), bankTypical(listOf("100", "900", "120").map(::BigDecimal)))
     }
 
     private fun tx(n: Int, account: String, date: LocalDate, amount: String, party: String, iban: String = "", category: BankCategory = BankCategory.EXTRA) =

@@ -179,7 +179,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(double.parse(api.calls.last.split(':')[2]), moved);
-    expect(double.parse(api.calls.last.split(':')[3]), inInclusiveRange(0.33, 0.4));
+    expect(
+      double.parse(api.calls.last.split(':')[3]),
+      inInclusiveRange(0.33, 0.4),
+    );
   });
 
   testWidgets(

@@ -255,7 +255,10 @@ class BankService(private val settings: BankSettings, private val store: BankSto
     }
     fun compare(owner: String, from: String, to: String): BankCompare {
         requireOwner(owner)
-        return bankCompare(from, to, period(from, to), needs(owner), insights(owner))
+        // Het budget voor volgend jaar gaat voor: daar wordt naartoe gewerkt.
+        val year = to.take(4).toInt()
+        val plan = listOf(year + 1, year).map { planning(owner, it) }.firstOrNull { it.budgets.isNotEmpty() }
+        return bankCompare(from, to, period(from, to), needs(owner), insights(owner), plan?.budgets.orEmpty(), plan?.year)
     }
     fun saveNeed(owner: String, request: BankNeedRequest): BankNeeds = store.exclusive(owner) {
         requireOwner(owner)

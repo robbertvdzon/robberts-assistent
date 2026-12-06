@@ -215,6 +215,13 @@ zijn voorbeelden, geen gemiddelden, en Vakantie heeft geen referentie), met een 
 en oordeel per categorie (`PUT /compare/{categorie}`) en AI-tips (`POST /tips/{categorie}`,
 `BankAdvisor` via `BankAiPort.tips`; de AI krijgt alleen aanbieders, bedragen en labels) die je kunt
 meenemen of afwijzen (`PUT /tips/{categorie}/{id}`).
+Tab **Periode-overzicht** (`lib/bank_overview_panel.dart`, zelfde `GET /compare`): alle categorieën
+naast elkaar over een instelbare periode, met gemiddelde, laagste en hoogste maand, het gemiddelde
+zonder uitschieters (`bankTypical`: zonder hoogste en laagste maand), het budget (van volgend jaar
+als dat er is, anders dit jaar; `budgetYear`), de referentie en wat er nog te winnen is. Pensioen en
+sparen telt niet mee in het totaal. De vergelijking van alle categorieën staat sindsdien niet meer
+in het categoriescherm; daar staat alleen de gekozen categorie. "Nog te beoordelen" is in
+Categorieën gewoon te kiezen en met dezelfde selectie en sneltoetsen weg te werken.
 **Jaarplanning & budget** kreeg per jaarbedrag een dag en een vakantievlag, een lijst geschatte
 maandinkomens (`BankPlanIncome`, voor inkomsten zonder vast patroon) en een budgetvoorstel uit het
 gemiddelde van de laatste twaalf maanden. Tab **Saldoprognose** (`lib/bank_forecast_panel.dart`,

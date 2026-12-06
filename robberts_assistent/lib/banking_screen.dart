@@ -7,6 +7,7 @@ import 'bank_accounts_panel.dart';
 import 'bank_category_panel.dart';
 import 'bank_forecast_panel.dart';
 import 'bank_outbox_panel.dart';
+import 'bank_overview_panel.dart';
 import 'bank_dashboard.dart';
 import 'bank_insights.dart';
 import 'bank_invoices_panel.dart';
@@ -60,6 +61,7 @@ class BankingScreen extends StatefulWidget {
 class _BankingScreenState extends State<BankingScreen> {
   static const _views = {
     'month': 'Maandoverzicht',
+    'overview': 'Periode-overzicht',
     'accounts': 'Rekeningen',
     'review': 'Indelen',
     'detail': 'Categorieën',
@@ -868,6 +870,12 @@ class _BankingScreenState extends State<BankingScreen> {
                               ),
                             ] else if (_view == 'invoices')
                               BankInvoicesPanel(api: widget.api)
+                            else if (_view == 'overview')
+                              BankOverviewPanel(
+                                api: widget.api,
+                                onCategory: (c) =>
+                                    _navigate(view: 'detail', category: c),
+                              )
                             else if (_view == 'forecast')
                               BankForecastPanel(api: widget.api)
                             else if (_view == 'outbox')

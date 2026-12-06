@@ -116,25 +116,42 @@ data class BankInsights(val justifications: Map<BankCategory, BankJustification>
     val tips: Map<BankCategory, List<BankTip>> = emptyMap())
 data class BankCompareRow(val category: BankCategory, val label: String, val perMonth: BigDecimal,
     val needs: Map<String, BigDecimal>, val referenceModal: BigDecimal?, val referenceHigh: BigDecimal?,
-    val referenceNote: String, val justification: BankJustification, val tips: List<BankTip>)
+    val referenceNote: String, val justification: BankJustification, val tips: List<BankTip>,
+    /** Netto per maand van de periode, oudste eerst; daaruit volgen laagste, hoogste en typische maand. */
+    val monthly: List<BigDecimal> = emptyList(), val min: BigDecimal = BigDecimal.ZERO, val max: BigDecimal = BigDecimal.ZERO,
+    val typical: BigDecimal = BigDecimal.ZERO, val budget: BigDecimal? = null)
 data class BankCompare(val from: String, val to: String, val months: Int, val rows: List<BankCompareRow>,
-    val total: BigDecimal, val referenceSource: String, val adoptedSaving: BigDecimal)
+    val total: BigDecimal, val referenceSource: String, val adoptedSaving: BigDecimal, val budgetYear: Int? = null)
 
-fun bankCompare(from: String, to: String, all: List<BankTransaction>, needs: BankNeeds, insights: BankInsights): BankCompare {
+/** Gemiddelde zonder uitschieters: vanaf vier maanden zonder de hoogste en de laagste maand, anders de middelste. */
+internal fun bankTypical(monthly: List<BigDecimal>): BigDecimal = monthly.sorted().let { sorted ->
+    when {
+        sorted.isEmpty() -> BigDecimal.ZERO
+        sorted.size >= 4 -> sorted.subList(1, sorted.size - 1).let { it.fold(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal(it.size), 2, RoundingMode.HALF_UP) }
+        else -> sorted[sorted.size / 2]
+    }
+}
+
+fun bankCompare(from: String, to: String, all: List<BankTransaction>, needs: BankNeeds, insights: BankInsights,
+    budgets: Map<BankCategory, BigDecimal> = emptyMap(), budgetYear: Int? = null): BankCompare {
     val months = bankMonths(from, to)
     val count = BigDecimal(months.size)
     val rows = all.filter { it.date.take(7) in months && it.category !in setOf(BankCategory.INTERNAL, BankCategory.INCOME) }
     val compared = BankCategory.entries.filter { it !in setOf(BankCategory.INTERNAL, BankCategory.INCOME) }.mapNotNull { category ->
         val own = rows.filter { it.category == category }
-        if (own.isEmpty() && BankReference.of(category) == null) return@mapNotNull null
+        if (own.isEmpty() && BankReference.of(category) == null && budgets[category] == null) return@mapNotNull null
         val reference = BankReference.of(category)
+        val byMonth = own.groupBy { it.date.take(7) }
+        val monthly = months.map { net(byMonth[it].orEmpty()) }
         BankCompareRow(category, category.label, net(own).divide(count, 2, RoundingMode.HALF_UP),
             bankNeedTotals(own, needs).mapValues { it.value.divide(count, 2, RoundingMode.HALF_UP) },
             reference?.modal, reference?.high, reference?.note.orEmpty(),
-            insights.justifications[category] ?: BankJustification(), insights.tips[category].orEmpty())
+            insights.justifications[category] ?: BankJustification(), insights.tips[category].orEmpty(),
+            monthly, monthly.min(), monthly.max(), bankTypical(monthly), budgets[category])
     }.sortedByDescending { it.perMonth }
-    return BankCompare(from, to, months.size, compared, compared.sumOf { it.perMonth }, BankReference.SOURCE,
-        insights.tips.values.flatten().filter { it.status == "ADOPTED" }.sumOf { it.monthlySaving })
+    // Pensioen en sparen is geld opzij zetten, geen uitgave: het telt niet mee in het totaal.
+    return BankCompare(from, to, months.size, compared, compared.filter { it.category != BankCategory.PENSION }.sumOf { it.perMonth }, BankReference.SOURCE,
+        insights.tips.values.flatten().filter { it.status == "ADOPTED" }.sumOf { it.monthlySaving }, budgetYear)
 }
 
 /** Wat de AI over één categorie te zien krijgt: aanbieders en bedragen, geen rekeningnummers. */
