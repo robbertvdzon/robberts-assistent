@@ -24,7 +24,7 @@ images:
   newTag: sha-b0a8b24
 - name: ghcr.io/robbertvdzon/robberts-assistent-frontend
   newName: ghcr.io/robbertvdzon/robberts-assistent-frontend
-  newTag: sha-c4310a2
+  newTag: sha-a52d67b
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 patches:
