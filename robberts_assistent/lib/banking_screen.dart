@@ -4,6 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 import 'bank_accounts_panel.dart';
+import 'bank_category_panel.dart';
+import 'bank_forecast_panel.dart';
+import 'bank_outbox_panel.dart';
 import 'bank_dashboard.dart';
 import 'bank_insights.dart';
 import 'bank_invoices_panel.dart';
@@ -59,9 +62,11 @@ class _BankingScreenState extends State<BankingScreen> {
     'month': 'Maandoverzicht',
     'accounts': 'Rekeningen',
     'review': 'Indelen',
-    'detail': 'Categorie uitpluizen',
+    'detail': 'Categorieën',
     'plan': 'Jaarplanning & budget',
+    'forecast': 'Saldoprognose',
     'invoices': 'Facturen',
+    'outbox': 'Maandmail',
     'settings': 'Instellingen',
   };
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
@@ -124,7 +129,7 @@ class _BankingScreenState extends State<BankingScreen> {
       if (_category != null) 'category': _category!,
       'year': '$_planYear',
     });
-    if (view == 'month' || view == 'detail') _loadInsights();
+    if (view == 'month') _loadInsights();
   }
 
   @override
@@ -603,7 +608,8 @@ class _BankingScreenState extends State<BankingScreen> {
       ),
       body: _busy
           ? const Center(child: CircularProgressIndicator())
-          : configured && (_view == 'review' || _view == 'accounts')
+          : configured &&
+                (_view == 'review' || _view == 'accounts' || _view == 'detail')
           ? Padding(
               padding: const EdgeInsets.all(16),
               child: Center(
@@ -619,6 +625,16 @@ class _BankingScreenState extends State<BankingScreen> {
                             ? BankAccountsPanel(
                                 api: widget.api,
                                 categories: bankCategories,
+                                onChanged: _merchantReviewSaved,
+                              )
+                            : _view == 'detail'
+                            ? BankCategoryPanel(
+                                api: widget.api,
+                                categories: bankCategories,
+                                accounts: rows(_status?['accounts']),
+                                initialCategory: _category,
+                                onCategoryChanged: (c) =>
+                                    _navigate(category: c),
                                 onChanged: _merchantReviewSaved,
                               )
                             : BankReviewPanel(
@@ -852,6 +868,10 @@ class _BankingScreenState extends State<BankingScreen> {
                               ),
                             ] else if (_view == 'invoices')
                               BankInvoicesPanel(api: widget.api)
+                            else if (_view == 'forecast')
+                              BankForecastPanel(api: widget.api)
+                            else if (_view == 'outbox')
+                              BankOutboxPanel(api: widget.api)
                             else if (_view != 'plan') ...[
                               Row(
                                 children: [
@@ -888,7 +908,7 @@ class _BankingScreenState extends State<BankingScreen> {
                                   budgets: _budgets,
                                   categories: bankCategories,
                                   accounts: rows(_status?['accounts']),
-                                  detail: _view == 'detail',
+                                  detail: false,
                                   selectedCategory: _category,
                                   onCategory: (c) =>
                                       c == 'REVIEW' && _view == 'month'

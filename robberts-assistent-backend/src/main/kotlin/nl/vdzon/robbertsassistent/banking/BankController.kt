@@ -14,10 +14,12 @@ data class BankStatus(val configured: Boolean, val accounts: List<BankAccountVie
 data class BankAccountView(val id: String, val iban: String, val name: String, val validUntil: String)
 data class BankAccountChoice(val iban: String, val connected: Boolean)
 data class BankConnectRequest(val iban: String? = null)
+data class BankTipStatusRequest(val status: String)
 data class BankCategoryRequest(val category: BankCategory, val remember: Boolean = false, val matchText: String = "")
 @RestController
 @RequestMapping("/api/v1/banking")
-class BankController(private val auth: AuthService, private val bank: BankService, private val settings: BankSettings, private val categorization: BankCategorizationRunner? = null) {
+class BankController(private val auth: AuthService, private val bank: BankService, private val settings: BankSettings, private val categorization: BankCategorizationRunner? = null,
+    private val advisor: BankAdvisor? = null, private val forecasts: BankForecastService? = null, private val mails: BankMailService? = null) {
     private val logger = org.slf4j.LoggerFactory.getLogger(javaClass)
     private fun owner(header: String?): String = bank.resolveOwner(auth.requireAuthorization(header))
     private fun <T> privateResponse(body: T) = ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body)
@@ -67,6 +69,57 @@ class BankController(private val auth: AuthService, private val bank: BankServic
         @PathVariable month: String, @PathVariable id: String, @RequestBody request: BankCategoryRequest): ResponseEntity<Map<String, Boolean>> {
         bank.classify(owner(header), month, id, request.category, request.remember, request.matchText)
         return privateResponse(mapOf("saved" to true))
+    }
+    private fun lastMonths(from: String?, to: String?): Pair<String, String> {
+        val end = to ?: YearMonth.now(ZoneId.of("Europe/Amsterdam")).minusMonths(1).toString()
+        return (from ?: YearMonth.parse(end).minusMonths(4).toString()) to end
+    }
+    @GetMapping("/explore") fun explore(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestParam category: BankCategory, @RequestParam(required = false) from: String?, @RequestParam(required = false) to: String?) =
+        lastMonths(from, to).let { (first, last) -> privateResponse(bank.explore(owner(header), category, first, last)) }
+    @PostMapping("/move") fun move(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestBody request: BankReviewClassifyRequest) = privateResponse(bank.move(owner(header), request))
+    @GetMapping("/needs") fun needs(@RequestHeader("Authorization", required = false) header: String?) = privateResponse(bank.needs(owner(header)))
+    @PutMapping("/needs") fun saveNeed(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestBody request: BankNeedRequest) = privateResponse(bank.saveNeed(owner(header), request))
+    @GetMapping("/compare") fun compare(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestParam(required = false) from: String?, @RequestParam(required = false) to: String?) =
+        lastMonths(from, to).let { (first, last) -> privateResponse(bank.compare(owner(header), first, last)) }
+    @PutMapping("/compare/{category}") fun justify(@RequestHeader("Authorization", required = false) header: String?,
+        @PathVariable category: BankCategory, @RequestBody value: BankJustification): ResponseEntity<Map<String, Boolean>> {
+        bank.saveJustification(owner(header), category, value)
+        return privateResponse(mapOf("saved" to true))
+    }
+    @PutMapping("/tips/{category}/{id}") fun tipStatus(@RequestHeader("Authorization", required = false) header: String?,
+        @PathVariable category: BankCategory, @PathVariable id: String, @RequestBody request: BankTipStatusRequest): ResponseEntity<Map<String, Boolean>> {
+        bank.tipStatus(owner(header), category, id, request.status)
+        return privateResponse(mapOf("saved" to true))
+    }
+    @PostMapping("/tips/{category}") fun tips(@RequestHeader("Authorization", required = false) header: String?, @PathVariable category: BankCategory,
+        @RequestParam(required = false) from: String?, @RequestParam(required = false) to: String?): ResponseEntity<Map<String, List<BankTip>>> {
+        val owner = owner(header)
+        val (first, last) = lastMonths(from, to)
+        return privateResponse(mapOf("tips" to (advisor ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).tips(owner, category, first, last)))
+    }
+    @GetMapping("/forecast") fun forecast(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestParam(defaultValue = "90") days: Int): ResponseEntity<BankForecast> {
+        val owner = owner(header)
+        return privateResponse((forecasts ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).forecast(owner, days))
+    }
+    @PutMapping("/forecast/settings") fun forecastSettings(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestBody value: BankForecastSettings): ResponseEntity<BankForecastSettings> {
+        val owner = owner(header)
+        return privateResponse((forecasts ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).saveSettings(owner, value))
+    }
+    @GetMapping("/outbox") fun outbox(@RequestHeader("Authorization", required = false) header: String?): ResponseEntity<BankOutbox> {
+        val owner = owner(header)
+        return privateResponse((mails ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).outbox(owner))
+    }
+    @PostMapping("/outbox") fun generateMail(@RequestHeader("Authorization", required = false) header: String?,
+        @RequestParam(required = false) month: String?): ResponseEntity<BankMail> {
+        val owner = owner(header)
+        return privateResponse((mails ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).generate(owner,
+            month ?: YearMonth.now(ZoneId.of("Europe/Amsterdam")).minusMonths(1).toString()))
     }
     @GetMapping("/categorization") fun categorization(@RequestHeader("Authorization", required = false) header: String?): ResponseEntity<BankCategorizationJob> {
         val owner = owner(header)

@@ -21,7 +21,9 @@ data class BankTransaction(val id: String, val accountId: String, val date: Stri
     val description: String, val category: BankCategory = BankCategory.REVIEW,
     val manual: Boolean = false, val stableReference: Boolean = true,
     val classificationSource: String = "", val reason: String = "", val question: String = "",
-    val suggestedCategory: BankCategory? = null, val aiReviewed: Boolean = false)
+    val suggestedCategory: BankCategory? = null, val aiReviewed: Boolean = false,
+    /** Welke regel deze boeking indeelde; wordt bij elke leesactie opnieuw bepaald. */
+    val ruleId: String = "")
 data class BankTransactions(val transactions: List<BankTransaction> = emptyList())
 data class BankRule(val id: String, val contains: String, val iban: String, val category: BankCategory,
     val required: List<String> = emptyList(), val forbidden: List<String> = emptyList(),
@@ -43,7 +45,7 @@ fun normalizeIban(value: String) = value.replace(" ", "").uppercase()
 /** Onbekend betekent nooit automatisch luxe. Alleen expliciete regels/correcties bepalen extra. */
 object BankLedger {
     fun classify(raw: BankTransaction, accounts: List<BankAccount>, rules: List<BankRule>, ownIbans: List<String> = emptyList()): BankTransaction {
-        val t = raw.copy(
+        val t = raw.copy(ruleId = "",
             counterparty = raw.counterparty.ifBlank { bankCardMerchant(raw.description) },
             counterpartyIban = raw.counterpartyIban.ifBlank { bankTextIban(raw.description) },
         )
@@ -61,12 +63,12 @@ object BankLedger {
                 (r.accountSuffix.isBlank() || sourceIban.endsWith(r.accountSuffix)) &&
                 (r.direction.isBlank() || (r.direction == "DBIT" && t.amount.signum() < 0) || (r.direction == "CRDT" && t.amount.signum() > 0))
         }
-        if (rule != null) return t.copy(category = rule.category,
+        if (rule != null) return t.copy(category = rule.category, ruleId = rule.id,
             classificationSource = if (rule.category == BankCategory.REVIEW) "QUESTION" else if (rule.learned) "LEARNED" else "RULE",
             reason = rule.label.ifBlank { "Vaste rubriceringsregel" },
             question = if (rule.category == BankCategory.REVIEW) "Waarvoor was deze betaling?" else "", aiReviewed = rule.category == BankCategory.REVIEW)
         val builtin = BankDefaults.category(t)
-        if (builtin != null) return t.copy(category = builtin, classificationSource = "RULE", reason = "Duidelijke tegenpartij of betaalomschrijving", question = "", aiReviewed = false)
+        if (builtin != null) return t.copy(category = builtin, ruleId = BUILTIN_RULE, classificationSource = "RULE", reason = "Duidelijke tegenpartij of betaalomschrijving", question = "", aiReviewed = false)
         if (t.aiReviewed) return t
         return t.copy(category = if (t.amount.signum() > 0) BankCategory.INCOME else BankCategory.REVIEW,
             classificationSource = "", question = if (t.amount.signum() < 0) "Waarvoor was deze betaling? Was dit nodig of een extra aankoop/activiteit?" else "")

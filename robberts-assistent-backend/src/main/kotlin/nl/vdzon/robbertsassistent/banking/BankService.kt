@@ -241,6 +241,98 @@ class BankService(private val settings: BankSettings, private val store: BankSto
             BankReviewMerchantResult(group.count)
         }
     }
+
+    fun needs(owner: String): BankNeeds = store.read(owner, "needs", BankNeeds::class.java) ?: BankNeeds()
+    fun insights(owner: String): BankInsights = store.read(owner, "insights", BankInsights::class.java) ?: BankInsights()
+    private fun period(from: String, to: String): List<BankTransaction> {
+        val months = bankMonths(from, to)
+        return allTransactions(settings.owner).filter { it.date.take(7) in months }
+    }
+    /** Eén categorie over een periode: boekingen met herkomst, regels, aanbieders en labels. */
+    fun explore(owner: String, category: BankCategory, from: String, to: String): BankExplore {
+        requireOwner(owner)
+        return bankExplore(category, from, to, period(from, to), rules(owner).rules, needs(owner))
+    }
+    fun compare(owner: String, from: String, to: String): BankCompare {
+        requireOwner(owner)
+        return bankCompare(from, to, period(from, to), needs(owner), insights(owner))
+    }
+    fun saveNeed(owner: String, request: BankNeedRequest): BankNeeds = store.exclusive(owner) {
+        requireOwner(owner)
+        require(listOfNotNull(request.category, request.vendorKey, request.transactionId).size == 1)
+        require(request.category !in setOf(BankCategory.INTERNAL, BankCategory.INCOME, BankCategory.REVIEW))
+        require((request.vendorKey ?: request.transactionId)?.matches(Regex("[a-f0-9]{64}")) ?: true)
+        fun <K> Map<K, BankNeed>.with(key: K?): Map<K, BankNeed> =
+            if (key == null) this else if (request.need == null) this - key else this + (key to request.need)
+        val current = needs(owner)
+        val next = current.copy(categories = current.categories.with(request.category),
+            vendors = current.vendors.with(request.vendorKey), transactions = current.transactions.with(request.transactionId))
+        require(next.vendors.size <= 5000 && next.transactions.size <= 5000)
+        next.also { store.write(owner, "needs", it) }
+    }
+    fun saveJustification(owner: String, category: BankCategory, value: BankJustification): BankInsights = store.exclusive(owner) {
+        requireOwner(owner)
+        require(value.note.length <= 2000 && value.verdict in setOf("", "CHOICE", "LESS", "MUST"))
+        val current = insights(owner)
+        current.copy(justifications = current.justifications + (category to value.copy(note = value.note.trim())))
+            .also { store.write(owner, "insights", it) }
+    }
+    fun saveTips(owner: String, category: BankCategory, tips: List<BankTip>): BankInsights = store.exclusive(owner) {
+        requireOwner(owner)
+        require(tips.size <= 20 && tips.all { it.status in setOf("NEW", "ADOPTED", "REJECTED") && it.id.matches(Regex("[a-zA-Z0-9-]{1,80}")) })
+        val current = insights(owner)
+        current.copy(tips = current.tips + (category to tips)).also { store.write(owner, "insights", it) }
+    }
+    fun tipStatus(owner: String, category: BankCategory, id: String, status: String): BankInsights {
+        val tips = insights(owner).tips[category].orEmpty()
+        if (tips.none { it.id == id }) throw ResponseStatusException(HttpStatus.NOT_FOUND, "Deze tip bestaat niet meer.")
+        return saveTips(owner, category, tips.map { if (it.id == id) it.copy(status = status) else it })
+    }
+    /**
+     * Verplaatst boekingen uit elke categorie. ONLY zet ze handmatig vast; MERCHANT en TEXT maken een
+     * regel en halen de handmatige keuze van de selectie af, zodat de regel ook daar geldt.
+     */
+    fun move(owner: String, request: BankReviewClassifyRequest): BankReviewClassifyResult {
+        requireOwner(owner)
+        require(request.category != BankCategory.REVIEW)
+        require(request.scope == BankReviewScope.ONLY || request.category !in setOf(BankCategory.INTERNAL, BankCategory.INCOME))
+        require(request.transactions.size in 1..2000)
+        require(request.transactions.all { it.id.matches(Regex("[a-f0-9]{64}")) && it.month.matches(Regex("\\d{4}-(0[1-9]|1[0-2])")) })
+        return store.exclusive(owner) {
+            val all = allTransactions(owner)
+            val wanted = request.transactions.map { it.id }.toSet()
+            val chosen = all.filter { it.id in wanted }
+            if (chosen.isEmpty()) throw ResponseStatusException(HttpStatus.NOT_FOUND, "Deze boekingen zijn niet gevonden. Ververs de lijst.")
+            fun rewrite(change: (BankTransaction) -> BankTransaction) = chosen.map { it.date.take(7) }.distinct().forEach { month ->
+                store.write(owner, "month-$month", BankTransactions(transactions(owner, month).map { if (it.id in wanted) change(it) else it }))
+            }
+            val existing = rules(owner)
+            when (request.scope) {
+                BankReviewScope.ONLY -> {
+                    rewrite { it.copy(category = request.category, manual = true, classificationSource = "USER", question = "", reason = "Door jou verplaatst") }
+                    BankReviewClassifyResult(chosen.size)
+                }
+                BankReviewScope.MERCHANT -> {
+                    require(chosen.all { bankCanLearnMerchant(it.copy(manual = false)) }) { "Deze boeking kan niet als winkel worden onthouden." }
+                    val identity = chosen.map { bankMerchantIdentity(it.counterparty) }.distinct().also { require(it.size == 1) }.single()
+                    val others = existing.rules.filterNot { it.merchant.isNotBlank() && bankMerchantIdentity(it.merchant) == identity }
+                    require(others.size < 500)
+                    store.write(owner, "rules", existing.copy(rules = listOf(BankRule("merchant-${bankHash(identity)}", "", "", request.category,
+                        label = "Door jou gekozen voor ${bankMerchantLabel(chosen.first().counterparty).take(100)}", learned = true, merchant = identity)) + others))
+                    rewrite { it.copy(manual = false) }
+                    BankReviewClassifyResult(all.count { (!it.manual || it.id in wanted) && bankCanLearnMerchant(it.copy(manual = false)) && bankMerchantIdentity(it.counterparty) == identity })
+                }
+                BankReviewScope.TEXT -> {
+                    val text = request.text.trim()
+                    require(text.length in 3..200 && existing.rules.size < 500)
+                    store.write(owner, "rules", existing.copy(rules = listOf(BankRule(java.util.UUID.randomUUID().toString(), text, "", request.category,
+                        label = "Door jou gekozen voor tekst", learned = true)) + existing.rules))
+                    rewrite { it.copy(manual = false) }
+                    BankReviewClassifyResult(all.count { (!it.manual || it.id in wanted) && bankReviewText(it).contains(text, true) })
+                }
+            }
+        }
+    }
     fun reviewList(owner: String): BankReviewList = bankReviewList(allTransactions(owner))
     /** Deelt openstaande betalingen in één keer in; het bereik bepaalt of er ook een regel ontstaat. */
     fun classifyReview(owner: String, request: BankReviewClassifyRequest): BankReviewClassifyResult {
