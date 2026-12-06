@@ -334,11 +334,21 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
     return rows;
   }
 
-  List<String> get _targets => widget.categories.keys
-      .where(
-        (c) => c != _category && !{'REVIEW', 'INTERNAL', 'INCOME'}.contains(c),
-      )
-      .toList();
+  static const _noRule = {'INTERNAL', 'INCOME'};
+
+  /// Alles behalve de categorie zelf; interne boeking en inkomsten achteraan, zodat de cijfertoetsen gelijk blijven.
+  List<String> get _targets {
+    final all = widget.categories.keys
+        .where((c) => c != _category && c != 'REVIEW')
+        .toList();
+    return [
+      ...all.where((c) => !_noRule.contains(c)),
+      ...all.where(_noRule.contains),
+    ];
+  }
+
+  List<String> get _ruleTargets =>
+      _targets.where((c) => !_noRule.contains(c)).toList();
 
   Future<void> _move(
     String target,
@@ -561,7 +571,7 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
     builder: (context) => SimpleDialog(
       title: Text(title),
       children: [
-        for (final target in _targets)
+        for (final target in _ruleTargets)
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, target),
             child: Text(_label(target)),
@@ -1221,24 +1231,37 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const Text('Verplaats naar:'),
-                for (var i = 0; i < _targets.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: ActionChip(
-                      label: Text(
-                        '${i < 9 ? '${i + 1}  ' : ''}${_label(_targets[i])}',
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => _move(_targets[i], chosen, scope: scope),
-                    ),
+          PopupMenuButton<String>(
+            enabled: !_busy,
+            tooltip: 'Kies de categorie',
+            constraints: const BoxConstraints(maxHeight: 520),
+            onSelected: (target) => _move(target, chosen, scope: scope),
+            itemBuilder: (context) => [
+              for (var i = 0; i < _targets.length; i++)
+                PopupMenuItem(
+                  value: _targets[i],
+                  enabled: scope == 'ONLY' || !_noRule.contains(_targets[i]),
+                  child: Text(
+                    '${i < 9 ? '${i + 1}  ' : ''}${_label(_targets[i])}'
+                    '${scope != 'ONLY' && _noRule.contains(_targets[i]) ? ' (alleen per boeking)' : ''}',
                   ),
-              ],
+                ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: const Color(0xFF25605F)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Verplaats naar…'),
+                  SizedBox(width: 8),
+                  Icon(Icons.arrow_drop_down),
+                ],
+              ),
             ),
           ),
         ],

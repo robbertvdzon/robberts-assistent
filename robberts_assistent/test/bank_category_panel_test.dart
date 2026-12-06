@@ -308,7 +308,10 @@ void main() {
     await tester.tap(find.text('Slijterij Test'));
     await tester.pumpAndSettle();
     expect(find.text('1 geselecteerd · € 30,00'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ActionChip, '1  Overig / extra'));
+    await tester.tap(find.text('Verplaats naar…'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Interne overboeking'), findsOneWidget);
+    await tester.tap(find.text('1  Overig / extra'));
     await tester.pumpAndSettle();
     expect(api.posts.single.$1, '/api/v1/banking/move');
     expect(api.posts.single.$2, {
