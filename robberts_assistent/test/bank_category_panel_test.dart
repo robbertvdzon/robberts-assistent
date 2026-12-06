@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:robberts_assistent/api_client.dart';
 import 'package:robberts_assistent/bank_category_panel.dart';
+import 'package:robberts_assistent/bank_flow_panel.dart';
 import 'package:robberts_assistent/bank_forecast_panel.dart';
 import 'package:robberts_assistent/bank_outbox_panel.dart';
 import 'package:robberts_assistent/bank_overview_panel.dart';
@@ -40,6 +41,71 @@ Map<String, dynamic> _row(
   'needSource': '',
 };
 
+Map<String, dynamic> _flow(String summary) => {
+  'category': 'CHARITY',
+  'from': '2025-12',
+  'to': '2026-11',
+  'perMonth': 60,
+  'forecastPerMonth': 68,
+  'monthly': [
+    {'name': 'Testfonds Zorg', 'perMonth': 20},
+    {'name': 'Testfonds Natuur', 'perMonth': 15},
+  ],
+  'monthlyTotal': 35,
+  'regular': [],
+  'regularTotal': 0,
+  'periodic': [
+    {
+      'name': 'Jaarclub Test',
+      'everyMonths': 12,
+      'nextMonth': '2027-03',
+      'perMonth': 11,
+      'amount': 132,
+    },
+  ],
+  'periodicPerMonth': 11,
+  'loose': [
+    {
+      'name': 'Eenmalig Testdoel',
+      'count': 1,
+      'last': '2026-10-20',
+      'total': 50,
+    },
+  ],
+  'looseCount': 1,
+  'looseTotal': 50,
+  'loosePerMonth': 4.17,
+  'looseTypical': 0,
+  'forecast': [
+    {
+      'month': '2027-03',
+      'fixed': 35,
+      'regular': 0,
+      'periodic': 132,
+      'loose': 0,
+      'total': 167,
+      'periodicNames': ['Jaarclub Test'],
+    },
+  ],
+  'referenceModal': 30,
+  'referenceHigh': 50,
+  'referenceNote': '',
+  'budget': 40,
+  'budgetYear': 2027,
+  'story': {
+    'summary': summary,
+    'generatedAt': summary.isEmpty ? null : '2026-11-30T05:30:00Z',
+  },
+  'tips': [
+    {
+      'title': 'Stop één fonds',
+      'reasoning': 'Scheelt 15 euro.',
+      'monthlySaving': 15,
+      'status': 'NEW',
+    },
+  ],
+};
+
 class _Api extends ApiClient {
   final gets = <String>[];
   final posts = <(String, Map<String, dynamic>)>[];
@@ -56,6 +122,7 @@ class _Api extends ApiClient {
   Future<Map<String, dynamic>> getJson(String path) async {
     gets.add(path);
     final uri = Uri.parse(path);
+    if (uri.path.contains('/flow/')) return _flow('');
     if (uri.path.endsWith('/explore')) {
       return {
         'category': 'GROCERIES',
@@ -210,6 +277,7 @@ class _Api extends ApiClient {
     Map<String, dynamic> body = const {},
   ]) async {
     posts.add((path, body));
+    if (path.contains('/flow/')) return _flow('Vooral vaste donaties.');
     if (path.endsWith('/move')) {
       final ids = [for (final t in body['transactions'] as List) t['id']];
       rows = rows
@@ -439,5 +507,33 @@ void main() {
     );
     expect(find.textContaining('staat klaar, niet verstuurd'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('waar gaat het heen toont vast, periodiek, los en de AI-knop', (
+    tester,
+  ) async {
+    final api = _Api();
+    await _pump(
+      tester,
+      BankFlowPanel(api: api, category: 'CHARITY'),
+      scroll: true,
+    );
+    expect(api.gets.single, '/api/v1/banking/flow/CHARITY');
+    expect(find.text('€ 35,00 per maand'), findsOneWidget);
+    expect(find.text('Testfonds Natuur'), findsOneWidget);
+    expect(
+      find.textContaining('elk jaar, volgende in maart 2027'),
+      findsOneWidget,
+    );
+    expect(find.text('Eenmalig Testdoel'), findsOneWidget);
+    expect(find.text('met Jaarclub Test'), findsOneWidget);
+    expect(find.text('verwachting € 28,00 hoger'), findsOneWidget);
+    expect(find.textContaining('nog geen samenvatting'), findsOneWidget);
+
+    await tester.tap(find.text('Nu bijwerken met AI'));
+    await tester.pumpAndSettle();
+    expect(api.posts.single.$1, '/api/v1/banking/flow/CHARITY');
+    expect(find.text('Vooral vaste donaties.'), findsOneWidget);
+    expect(find.textContaining('Bijgewerkt op 30-11-2026'), findsOneWidget);
   });
 }

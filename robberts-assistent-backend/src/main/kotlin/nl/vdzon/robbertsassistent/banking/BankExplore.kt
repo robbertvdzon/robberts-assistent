@@ -113,7 +113,7 @@ const val BUILTIN_RULE = "builtin"
 data class BankJustification(val note: String = "", val verdict: String = "")
 data class BankTip(val id: String, val title: String, val reasoning: String, val monthlySaving: BigDecimal, val status: String = "NEW")
 data class BankInsights(val justifications: Map<BankCategory, BankJustification> = emptyMap(),
-    val tips: Map<BankCategory, List<BankTip>> = emptyMap())
+    val tips: Map<BankCategory, List<BankTip>> = emptyMap(), val stories: Map<BankCategory, BankStory> = emptyMap())
 data class BankCompareRow(val category: BankCategory, val label: String, val perMonth: BigDecimal,
     val needs: Map<String, BigDecimal>, val referenceModal: BigDecimal?, val referenceHigh: BigDecimal?,
     val referenceNote: String, val justification: BankJustification, val tips: List<BankTip>,

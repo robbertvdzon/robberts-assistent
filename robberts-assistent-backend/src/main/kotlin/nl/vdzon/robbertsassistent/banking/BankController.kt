@@ -19,7 +19,8 @@ data class BankCategoryRequest(val category: BankCategory, val remember: Boolean
 @RestController
 @RequestMapping("/api/v1/banking")
 class BankController(private val auth: AuthService, private val bank: BankService, private val settings: BankSettings, private val categorization: BankCategorizationRunner? = null,
-    private val advisor: BankAdvisor? = null, private val forecasts: BankForecastService? = null, private val mails: BankMailService? = null) {
+    private val advisor: BankAdvisor? = null, private val forecasts: BankForecastService? = null, private val mails: BankMailService? = null,
+    private val flows: BankFlowService? = null) {
     private val logger = org.slf4j.LoggerFactory.getLogger(javaClass)
     private fun owner(header: String?): String = bank.resolveOwner(auth.requireAuthorization(header))
     private fun <T> privateResponse(body: T) = ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body)
@@ -100,6 +101,14 @@ class BankController(private val auth: AuthService, private val bank: BankServic
         val owner = owner(header)
         val (first, last) = lastMonths(from, to)
         return privateResponse(mapOf("tips" to (advisor ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).tips(owner, category, first, last)))
+    }
+    @GetMapping("/flow/{category}") fun flow(@RequestHeader("Authorization", required = false) header: String?, @PathVariable category: BankCategory): ResponseEntity<BankFlow> {
+        val owner = owner(header)
+        return privateResponse((flows ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).flow(owner, category))
+    }
+    @PostMapping("/flow/{category}") fun refreshFlow(@RequestHeader("Authorization", required = false) header: String?, @PathVariable category: BankCategory): ResponseEntity<BankFlow> {
+        val owner = owner(header)
+        return privateResponse((flows ?: throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE)).refresh(owner, category))
     }
     @GetMapping("/forecast") fun forecast(@RequestHeader("Authorization", required = false) header: String?,
         @RequestParam(defaultValue = "90") days: Int): ResponseEntity<BankForecast> {

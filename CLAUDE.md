@@ -1326,3 +1326,9 @@ scratch-widget-screenshot van de nieuwe AppBar.
   te zetten RBAC), en ideeën voor toekomstige checks (tuin-water, kiten, zonnepanelen, agenda).
 - `docs/setup-guide-details.md` — console-setup met concrete waarden (project `tuinbewatering`).
 - `PLAN.md` — oorspronkelijke visie (apps, "Hey Google"-aanpak).
+
+Tab **Waar gaat het heen** in Categorieën (`lib/bank_flow_panel.dart`, `banking/BankFlow.kt`, `GET/POST /flow/{category}`):
+per categorie vast per maand, elke maand wisselend, periodiek (kwartaal/halfjaar/jaar) en los over de twaalf afgesloten
+maanden, plus een prognose van zes maanden. De bedragen en de indeling worden berekend (`bankFlow`, `bankCycle`); de AI
+schrijft alleen de samenvatting en de tips (`BankAiPort.story`). `BankFlowService.weekly` ververst dat elke maandag 05:30;
+de knop "Nu bijwerken met AI" doet hetzelfde voor één categorie.

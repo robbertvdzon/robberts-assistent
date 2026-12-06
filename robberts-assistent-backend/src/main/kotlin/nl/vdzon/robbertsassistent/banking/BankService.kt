@@ -286,6 +286,11 @@ class BankService(private val settings: BankSettings, private val store: BankSto
         val current = insights(owner)
         current.copy(tips = current.tips + (category to tips)).also { store.write(owner, "insights", it) }
     }
+    fun saveStory(owner: String, category: BankCategory, story: BankStory): BankInsights = store.exclusive(owner) {
+        requireOwner(owner)
+        val current = insights(owner)
+        current.copy(stories = current.stories + (category to story)).also { store.write(owner, "insights", it) }
+    }
     fun tipStatus(owner: String, category: BankCategory, id: String, status: String): BankInsights {
         val tips = insights(owner).tips[category].orEmpty()
         if (tips.none { it.id == id }) throw ResponseStatusException(HttpStatus.NOT_FOUND, "Deze tip bestaat niet meer.")

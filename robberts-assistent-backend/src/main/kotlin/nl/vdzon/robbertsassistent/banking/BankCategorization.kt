@@ -17,6 +17,8 @@ interface BankAiPort {
     fun assess(items: List<BankAiItem>): List<BankAiDecision>
     /** Bezuinigingstips voor één categorie; een lege lijst als er geen AI is. */
     fun tips(request: BankTipRequest): List<BankTipDraft> = emptyList()
+    /** Samenvatting en tips bij het berekende overzicht van één categorie; leeg als er geen AI is. */
+    fun story(request: BankStoryRequest): BankStoryDraft = BankStoryDraft()
 }
 data class BankAiItem(val id: String, val merchant: String, val description: String, val amounts: List<String>)
 data class BankAiDecision(val id: String, val category: BankCategory, val confidence: Double,

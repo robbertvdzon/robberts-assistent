@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api_client.dart';
+import 'bank_flow_panel.dart';
 import 'bank_insights.dart';
 import 'bank_review_panel.dart' show bankShortDate;
 
@@ -678,6 +679,7 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
         showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: 'rows', label: Text('Transacties en regels')),
+          ButtonSegment(value: 'flow', label: Text('Waar gaat het heen')),
           ButtonSegment(value: 'needs', label: Text('Noodzaak of luxe')),
           ButtonSegment(value: 'compare', label: Text('Vergelijken en tips')),
         ],
@@ -705,7 +707,15 @@ class _BankCategoryPanelState extends State<BankCategoryPanel> {
       body = _rowsTab();
     } else {
       body = SingleChildScrollView(
-        child: _tab == 'needs' ? _needsTab() : _compareTab(),
+        child: _tab == 'flow'
+            ? (_noRule.contains(_category) || _category == 'REVIEW'
+                  ? const Text(
+                      'Dit overzicht is er alleen voor uitgavencategorieën.',
+                    )
+                  : BankFlowPanel(api: widget.api, category: _category))
+            : _tab == 'needs'
+            ? _needsTab()
+            : _compareTab(),
       );
     }
     return Column(
