@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
+import 'weight_screen.dart';
 
 const _dayNames = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
 const _basisLabels = {
@@ -223,8 +224,19 @@ class _FoodWeekScreenState extends State<FoodWeekScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Gewicht', style: muted),
-                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(child: Text('Gewicht', style: muted)),
+                            TextButton(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => WeightScreen(api: widget.api),
+                                ),
+                              ),
+                              child: const Text('Tabel en grafiek'),
+                            ),
+                          ],
+                        ),
                         if (week.weights.isEmpty)
                           const Text('Nog niets ingevuld.')
                         else

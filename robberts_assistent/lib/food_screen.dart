@@ -9,6 +9,7 @@ import 'checkin_screen.dart';
 import 'food_week_screen.dart';
 import 'health_sync.dart';
 import 'nap_screen.dart';
+import 'weight_screen.dart';
 
 const _monthNames = [
   'jan', 'feb', 'mrt', 'apr', 'mei', 'jun',
@@ -327,6 +328,7 @@ class _FoodScreenState extends State<FoodScreen> {
                 builder: (_) => switch (choice) {
                   'week' => FoodWeekScreen(api: widget.api),
                   'verbanden' => InsightsScreen(api: widget.api),
+                  'gewicht' => WeightScreen(api: widget.api),
                   _ => FoodMemoryScreen(api: widget.api),
                 },
               ),
@@ -334,6 +336,7 @@ class _FoodScreenState extends State<FoodScreen> {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'week', child: Text('Deze week')),
               PopupMenuItem(value: 'verbanden', child: Text('Verbanden')),
+              PopupMenuItem(value: 'gewicht', child: Text('Gewicht')),
               PopupMenuItem(
                 value: 'geheugen',
                 child: Text('Wat ik van je weet'),

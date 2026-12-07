@@ -15,14 +15,14 @@ Mac-server. De bestaande Runtime-jobdienst blijft voor andere applicaties bestaa
 | Onderdeel | Lezen | Schrijven/bedienen | Belangrijkste grens |
 |---|---|---|---|
 | Notities | Documenten, tekst, versies | Maken, hernoemen, verwijderen, wijzigen, herstellen | Tekstwijziging met huidige hash; geschiedenis blijft |
-| Bank | Eigen opgeslagen rekeningen en transacties | Geen | Geen betalingen; vermeld laatste synchronisatie |
+| Bank | Eigen opgeslagen rekeningen en transacties; categorieën over een periode, één categorie met aanbieders en boekingen, waar het geld heen gaat, noodzaak/luxe, saldoprognose en maandmails | Boekingen verplaatsen (ook als winkel- of tekstregel), label noodzaak/tussenin/luxe, eigen toelichting en tipstatus; vraagt het aparte recht `bank:write` | Geen betalingen; geen rekeningnummers in de uitvoer; start geen AI en haalt niets bij de bank op; vermeld laatste synchronisatie |
 | Facturatie | Eigen vrijgegeven facturen, concepten, klantgegevens, regels en btw | Geen | Opgeslagen betaalstatus; geen bankmatching, factuurwijziging of PDF-download |
 | Moestuin | Bakken, plattegrond, historie, referentiefoto's | Bakbeheer, waarnemingen, oorspronkelijke foto bewaren | ChatGPT herkent zelf en vraagt bij twijfel; JPEG/PNG tot 16 MiB |
 | Fotochat | Gesprekken, berichten en beelden | Leeg gesprek maken, tekst/foto toevoegen | Opslaan zonder moestuinmodel te starten |
 | Reminders/alarmen | Volledige ids en tijden | Maken, aanpassen, verwijderen | Verplaatste verlopen reminder wordt weer actief |
 | Voeding/gewicht/check-ins | Maaltijdgegevens, dag/week/inzichten, activiteit/gewicht, check-ins | Maaltijd loggen/bevestigen/wijzigen/afstrepen/verwijderen, gewicht en check-ins, voedingsgeheugen | Maaltijdanalyse en leren/catalogisering zijn bestaande domein-AI; geen extra router |
 | Dagboek/dutjes | Tijdlijn, dutjes en openstaande registratie | Vastleggen/start/stop/wijzig/verwijder via beschikbare tools | Geen algemene vrije databasewijzigingen |
-| Activiteit | Opgeslagen stappen, energie, slaap, trainingen, syncdatum en Strava | Bestaande gewichtregistratie | MCP kan Health Connect op de telefoon niet zelf uitlezen of een telefoonsync afdwingen |
+| Activiteit | Opgeslagen stappen, energie, slaap, trainingen, syncdatum en Strava; wegingen met trend zonder pieken (`weight_history`) | Bestaande gewichtregistratie | MCP kan Health Connect op de telefoon niet zelf uitlezen of een telefoonsync afdwingen |
 | Agenda/documenten | Bestaande gerichte Google-functies | Geen | Bestaande Google-koppeling is read-only; geen agenda-, document- of accountwijzigingen |
 | Websites/watches | Opdrachten en resultaten | Maken, wijzigen, verwijderen en bevestigen | Beoordeling van een watch kan bestaande domein-AI gebruiken |
 | Maaier/push/weer | Maaierstatus, weer/wind/water/lucht/afval | Gerichte maaierbediening en notificaties | Geen willekeurige apparaat-/shellcommando's |
@@ -38,6 +38,12 @@ Mac-server. De bestaande Runtime-jobdienst blijft voor andere applicaties bestaa
 | GitHub | Workflows, recente runs/jobs, open PR's en PR-details | Run herhalen/annuleren, PR-merge met huidige HEAD en bestaande verplichte checks | Sleutel blijft in SF; geen algemene repository-, secrets- of workflowdefinitiebeheerproxy |
 | Native Codex | Lokale chats op server, gebruikers-/assistenttekst en status | Eigen sessie starten/vervolgen/bijsturen/onderbreken, concrete goedkeuringsvraag beantwoorden | UI moet dezelfde host/daemon gebruiken; desktopzichtbaarheid apart te controleren |
 | Native Claude | Lokale Code-/SDK-historie op server | Eigen sessie starten/vervolgen/onderbreken, idle UI-overdracht | Geen algemene claude.ai-webchats of gegarandeerde live-steer van externe UI-processen |
+
+Toegevoegd op 7 december 2026: `bank_period_overview`, `bank_category_period`,
+`bank_category_flow`, `bank_forecast`, `bank_month_mails`, `bank_needs` (lezen, `bank:read`),
+`bank_transactions_move`, `bank_need_set`, `bank_category_note_set`, `bank_tip_status_set`
+(schrijven, `bank:write`) en `weight_history` (`activity:read`). Het recht `bank:write` is nieuw:
+vernieuw de ChatGPT-koppeling om het toe te kennen.
 
 ## Bestaande functies
 

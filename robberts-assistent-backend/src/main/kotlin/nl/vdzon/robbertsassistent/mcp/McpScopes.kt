@@ -5,6 +5,7 @@ object McpScopes {
     val descriptions: Map<String, String> = linkedMapOf(
         "notes:read" to "Notities en versiegeschiedenis lezen", "notes:write" to "Notities en documenten beheren",
         "bank:read" to "Eigen opgeslagen bankgegevens lezen; geen betalingen",
+        "bank:write" to "Eigen indeling, labels en toelichting bij bankgegevens aanpassen; geen betalingen",
         "chat:read" to "Assistentgesprekken lezen", "chat:write" to "Een expliciete AI-beurt in de assistent starten",
         "garden:read" to "Moestuinbakken, geschiedenis en referentiefoto's lezen", "garden:write" to "Foto's en waarnemingen bij moestuinbakken bewaren",
         "invoices:read" to "Facturen lezen van de toegestane administraties; geen facturen wijzigen",

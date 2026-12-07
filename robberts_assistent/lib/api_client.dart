@@ -885,6 +885,15 @@ class ApiClient {
           '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
   });
 
+  /// Wegingen van de laatste [days] dagen met de trend zonder pieken,
+  /// `GET /api/v1/activity/weights`.
+  Future<List<WeightEntry>> getWeights({int days = 365}) async {
+    final body = await getJson('/api/v1/activity/weights?days=$days');
+    return ((body['points'] as List?) ?? const [])
+        .map((e) => WeightEntry.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
   // -- AI-modellen (beheer) -------------------------------------------------------
   Future<AiModels> getAiModels() async =>
       AiModels.fromJson(await getJson('/api/v1/ai-models'));
@@ -2082,6 +2091,28 @@ class WeightPoint {
   final double weightKg;
 
   const WeightPoint({required this.date, required this.weightKg});
+}
+
+/// Eén weging met de trend op die dag; een [outlier] is een piek die niet meetelt in de trend.
+class WeightEntry {
+  final DateTime date;
+  final double weightKg;
+  final double trendKg;
+  final bool outlier;
+
+  const WeightEntry({
+    required this.date,
+    required this.weightKg,
+    required this.trendKg,
+    this.outlier = false,
+  });
+
+  static WeightEntry fromJson(Map<String, dynamic> m) => WeightEntry(
+    date: DateTime.parse(m['date'] as String),
+    weightKg: (m['weightKg'] as num).toDouble(),
+    trendKg: (m['trendKg'] as num).toDouble(),
+    outlier: m['outlier'] == true,
+  );
 }
 
 /// Zeven dagen eten en bewegen, met gemiddelden (`GET /api/v1/insights/week`).

@@ -55,6 +55,9 @@ class HealthMcpTools(private val mapper: ObjectMapper, private val meals: MealSe
             val from=date(a,"from");val to=date(a,"to");require(!to.isBefore(from) && ChronoUnit.DAYS.between(from,to) <= 366)
             mapOf("days" to activity.between(from,to),"lastSyncedAt" to activity.lastSyncedAt())
         },
+        action("weight_history","activity:read","Lees de opgeslagen wegingen van de laatste dagen (standaard 365, maximaal 3660), oplopend, met per weging de trend zonder pieken en of de meting als piek is aangemerkt. Alleen wat Robbert zelf heeft ingevuld.",mapper.mcpSchema("days" to number("Aantal dagen terug",1.0,3660.0,true))) { a ->
+            mapOf("points" to activity.weights(a.get("days")?.asInt() ?: 365).map { mapOf("date" to it.date.toString(),"weightKg" to it.weightKg,"trendKg" to it.trendKg,"outlier" to it.outlier) })
+        },
         action("checkins_day","nutrition:read","Lees check-ins met volledige ids van een dag.",mapper.mcpSchema("date" to text("YYYY-MM-DD",10))) { a -> checkIns.day(date(a)) },
         action("checkin_record_at","nutrition:write","Leg expliciet genoemde honger/energie en toelichting vast op een optioneel historisch tijdstip. Geen waarden verzinnen.",mapper.mcpSchema("hunger" to number("Honger 0–4",0.0,4.0,true),"energy" to number("Energie 1–5",1.0,5.0,true),"note" to text("Eigen toelichting",2000),"at" to text("Optioneel ISO8601-tijdstip met offset",40)).also { it.set<JsonNode>("anyOf",mapper.valueToTree(listOf(mapOf("required" to listOf("hunger")),mapOf("required" to listOf("energy"))))) },true) { a -> checkIns.record(a.get("hunger")?.asInt(),a.get("energy")?.asInt(),a.path("note").asText(),CheckInSource.CHAT,at=instant(a,"at")) },
         action("checkin_delete","nutrition:write","Verwijder op expliciet verzoek één check-in uit de laatst gelezen lijst.",identifierSchema(),true) { a -> checkIns.delete(id(a));mapOf("deleted" to true) },

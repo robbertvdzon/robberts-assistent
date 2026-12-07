@@ -52,10 +52,20 @@ class ActivityService(
 
     fun between(from: LocalDate, to: LocalDate): List<ActivityDay> = repository.findBetween(from, to)
 
+    /** Alle wegingen van de laatste [days] dagen, oplopend, met de trend zonder pieken. */
+    fun weights(days: Int, today: LocalDate = LocalDate.now(ZONE)): List<WeightTrendPoint> {
+        require(days in 1..MAX_WEIGHT_DAYS) { "Kies een periode van 1 tot $MAX_WEIGHT_DAYS dagen" }
+        return weightTrend(
+            repository.findBetween(today.minusDays(days.toLong() - 1), today)
+                .mapNotNull { day -> day.weightKg?.let { day.date to it } }.toMap(),
+        )
+    }
+
     fun lastSyncedAt(): Instant? = repository.lastSynced()?.syncedAt
 
     companion object {
         val ZONE: ZoneId = ZoneId.of("Europe/Amsterdam")
+        const val MAX_WEIGHT_DAYS = 3660
     }
 }
 
@@ -124,6 +134,8 @@ data class ActivityDayDto(
 
 data class ActivitySyncRequest(val source: String = "health-connect", val days: List<ActivityDayDto> = emptyList())
 data class ActivityDaysDto(val days: List<ActivityDayDto>, val lastSyncedAt: String?)
+data class WeightPointDto(val date: String, val weightKg: Double, val trendKg: Double, val outlier: Boolean)
+data class WeightsDto(val points: List<WeightPointDto>)
 data class WeightRequest(val date: String? = null, val weightKg: Double = 0.0)
 
 @RestController
@@ -178,6 +190,20 @@ class ActivityController(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, e.message)
         } catch (e: java.time.format.DateTimeParseException) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Ongeldige datum")
+        }
+    }
+
+    /** Wegingen met trend voor de tabel en de grafiek; standaard het laatste jaar. */
+    @GetMapping("/api/v1/activity/weights")
+    fun weights(
+        @RequestHeader("Authorization", required = false) authorization: String?,
+        @RequestParam("days", defaultValue = "365") days: Int,
+    ): WeightsDto {
+        authService.requireAuthorization(authorization)
+        return try {
+            WeightsDto(activity.weights(days).map { WeightPointDto(it.date.toString(), it.weightKg, it.trendKg, it.outlier) })
+        } catch (e: IllegalArgumentException) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, e.message)
         }
     }
 
