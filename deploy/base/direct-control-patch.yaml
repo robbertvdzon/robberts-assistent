@@ -19,9 +19,9 @@ spec:
         - name: RA_ARGO_URL
           value: https://argocd-server-argocd.apps.sno.lab.vdzon.com
         - name: RA_ARGO_APPLICATIONS
-          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance,assistant-access,postgres-production,postgres-nonproduction,node-metrics,reloader,smb-timemachine
+          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,budget,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance,assistant-access,postgres-production,postgres-nonproduction,node-metrics,reloader,smb-timemachine
         - name: RA_ARGO_SYNC_APPLICATIONS
-          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance
+          value: robberts-assistent,maceclubheemskerk,hkh,hkh-autopilot,personal-news-feed,product-factory,pvdd,software-factory,facturatie,budget,home-assistant,agent-runtime,hkh-acceptance,hkh-autopilot-acceptance,product-factory-acceptance,pvdd-acceptance,agent-runtime-acceptance
         - name: RA_INSPECTION_DATABASES_JSON
           valueFrom:
             secretKeyRef:
