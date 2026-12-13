@@ -197,6 +197,14 @@ via `GET /api/v1/facturatie/invoices` in Meer → Facturen (`lib/invoices_screen
 frontend-nginx geeft `/api/v1/internal/` niet door (404). De oudere factuurcontrole op basis van
 een Rompslomp-export (tab Facturen in Bankzaken) bestaat nog, maar is hiermee overbodig.
 
+**Koppeling met de budget-app** (13 dec 2026): de losse app `budget` (`git/budget`) doet het indelen,
+de regels, de budgetten en de meldingen opnieuw, met een eigen ontwerp. Robberts-assistent blijft de
+enige die met de bank praat. `banking/BankLedgerInternalController` geeft de budget-app alleen-lezen
+alle opgeslagen transacties van alle gekoppelde rekeningen, met saldo en de eigen rekeningnummers
+(`GET /api/v1/internal/banking/ledger?from=`), beveiligd met een eigen gedeeld geheim in
+`X-Service-Token` (`RA_BUDGET_TOKEN` hier, `BUDGET_SERVICE_TOKEN` daar; zonder geheim dicht). De
+rubricering van hier gaat mee als voorstel; de budget-app schrijft niets terug.
+
 **Bezuinigen: categorieën, noodzaak, vergelijken, budget, saldoprognose en maandmail** (6 dec 2026).
 Tab **Categorieën** (`lib/bank_category_panel.dart`, vervangt het maandgebonden "Categorie
 uitpluizen"; `view=detail` in de URL blijft) werkt over een periode in hele maanden (3/5/12 maanden,
