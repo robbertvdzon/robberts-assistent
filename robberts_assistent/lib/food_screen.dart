@@ -74,6 +74,28 @@ class FoodScreen extends StatefulWidget {
   State<FoodScreen> createState() => _FoodScreenState();
 }
 
+// Bij uitval na 3, 6, 12, 24 en daarna steeds 30 seconden opnieuw proberen.
+Duration _pollDelay(int failures) {
+  const seconds = [3, 3, 6, 12, 24, 30];
+  return Duration(seconds: seconds[failures.clamp(0, seconds.length - 1)]);
+}
+
+enum _QuickMeal {
+  breakfast('Ontbijt', 'Yoghurt met havermout', 8),
+  slices('Lunch', '4 sneetjes brood met kaas', 12),
+  rolls('Lunch', '2 bolletjes brood met kaas', 12);
+
+  const _QuickMeal(this.label, this.description, this.hour);
+  final String label;
+  final String description;
+  final int hour;
+
+  bool matches(Meal meal) {
+    final h = meal.eatenAt.hour;
+    return this == breakfast ? h < 12 : h >= 12 && h < 17;
+  }
+}
+
 class _FoodScreenState extends State<FoodScreen> {
   DateTime _date = DateUtils.dateOnly(DateTime.now());
   NutritionDay? _day;
@@ -148,48 +170,174 @@ class _FoodScreenState extends State<FoodScreen> {
     }
   }
 
+  int _loadVersion = 0;
+  bool _savingQuickMeal = false;
+  static const _readTimeout = Duration(seconds: 12);
+
+  int _readFailures = 0;
+
+  void _schedulePoll() {
+    _poll?.cancel();
+    _poll = Timer(widget.pollInterval ?? _pollDelay(_readFailures), _reload);
+  }
+
   Future<void> _load({bool silent = false}) async {
+    if (!mounted) return;
+    final version = ++_loadVersion;
+    final date = _date;
+    _poll?.cancel();
     if (!silent) setState(() => _loading = true);
     try {
-      final day = await widget.api.getNutritionDay(_date);
-      // Check-ins zijn bijzaak op dit scherm: lukt het ophalen niet, dan blijft de dag gewoon staan.
-      final checkIns = await widget.api
-          .getCheckIns(_date)
-          .catchError((_) => const <CheckIn>[]);
-      final activity = await widget.api
-          .getActivityDay(_date)
-          .catchError((_) => null);
-      final naps = await widget.api
-          .getNaps(_date)
-          .catchError((_) => const NapDay());
-      if (!mounted) return;
+      final day = await widget.api.getNutritionDay(date).timeout(_readTimeout);
+      if (!mounted || version != _loadVersion) return;
       setState(() {
+        _readFailures = 0;
         _day = day;
-        _checkIns = checkIns;
-        _naps = naps;
-        _activity = activity;
         _error = null;
         _loading = false;
       });
-      _poll?.cancel();
-      if (day.meals.any((m) => m.analysing)) {
-        _poll = Timer(
-          widget.pollInterval ?? const Duration(seconds: 3),
-          () => _load(silent: true),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
+      // De maaltijdstatus hoeft niet te wachten op Garmin, dutjes of check-ins.
+      if (day.meals.any((m) => m.analysing)) _schedulePoll();
+      final (checkIns, activity, naps) = await (
+        widget.api
+            .getCheckIns(date)
+            .timeout(_readTimeout)
+            .catchError((_) => const <CheckIn>[]),
+        widget.api
+            .getActivityDay(date)
+            .timeout(_readTimeout)
+            .catchError((_) => null),
+        widget.api
+            .getNaps(date)
+            .timeout(_readTimeout)
+            .catchError((_) => const NapDay()),
+      ).wait;
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _checkIns = checkIns;
+        _naps = naps;
+        _activity = activity;
+      });
+    } catch (_) {
+      if (!mounted || version != _loadVersion) return;
       setState(() {
         _error = 'Het eetdagboek kon niet worden geladen.';
         _loading = false;
       });
+      _readFailures++;
+      if (_day != null &&
+          (_day!.meals.any((meal) => meal.analysing) ||
+              (silent && _readFailures <= 4))) {
+        _schedulePoll();
+      }
     }
   }
 
   void _shiftDay(int days) {
-    setState(() => _date = _date.add(Duration(days: days)));
+    setState(() {
+      _readFailures = 0;
+      _date = DateUtils.addDaysToDate(_date, days);
+      _day = null;
+      _checkIns = const [];
+      _activity = null;
+      _naps = const NapDay();
+    });
     _load();
+  }
+
+  Future<void> _quickMeal() async {
+    final date = _date;
+    final choice = await showModalBottomSheet<_QuickMeal>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final meal in _QuickMeal.values)
+              ListTile(
+                leading: Icon(
+                  meal == _QuickMeal.breakfast
+                      ? Icons.breakfast_dining
+                      : Icons.lunch_dining,
+                ),
+                title: Text(meal.description),
+                subtitle: Text(
+                  '${meal.label} · ${_dateLabel(date)} · ${_time(date.copyWith(hour: meal.hour))}',
+                ),
+                onTap: () => Navigator.pop(context, meal),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null || _savingQuickMeal) return;
+    setState(() => _savingQuickMeal = true);
+    try {
+      // De server kan intussen zelf een ontbrekende maaltijd hebben ingevuld.
+      final day = await widget.api.getNutritionDay(date).timeout(_readTimeout);
+      if (!mounted || date != _date) return;
+      final existing = day.meals.where(choice.matches).toList();
+      String? target;
+      if (existing.isNotEmpty) {
+        target = await showDialog<String>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: Text('${choice.label} · ${_dateLabel(date)}'),
+            children: [
+              for (final meal in existing)
+                SimpleDialogOption(
+                  onPressed: meal.analysing
+                      ? null
+                      : () => Navigator.pop(context, meal.id),
+                  child: Text(
+                    '${_time(meal.eatenAt)} · ${meal.title.isEmpty ? meal.note : meal.title} — ${meal.analysing ? "wordt bekeken" : "aanpassen"}',
+                  ),
+                ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Als extra eetmoment toevoegen'),
+              ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuleren'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || target == null) return;
+      }
+      if (target != null && target.isNotEmpty) {
+        await widget.api
+            .correctMeal(
+              target,
+              'Dit was mijn volledige ${choice.label.toLowerCase()}: ${choice.description}.',
+            )
+            .timeout(const Duration(seconds: 30));
+      } else {
+        await widget.api
+            .createMeal(
+              note: choice.description,
+              eatenAt: date.copyWith(hour: choice.hour),
+            )
+            .timeout(const Duration(seconds: 30));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Controleer in je dagboek of de maaltijd is opgeslagen.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _savingQuickMeal = false);
+        if (date == _date) _reload();
+      }
+    }
   }
 
   Future<void> _capture() async {
@@ -399,6 +547,15 @@ class _FoodScreenState extends State<FoodScreen> {
                 ],
               ),
               const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _savingQuickMeal ? null : _quickMeal,
+                icon: const Icon(Icons.bolt_outlined),
+                label: Text(
+                  _savingQuickMeal
+                      ? 'Bezig met opslaan…'
+                      : 'Ontbijt of lunch snel invullen',
+                ),
+              ),
               if (_loading && _day == null)
                 const Padding(
                   padding: EdgeInsets.all(32),
@@ -1286,21 +1443,38 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   String? _error;
   Timer? _poll;
 
+  int _version = 0;
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!_busy && !_edited && (_meal == null || _meal!.analysing)) _load();
+      },
+    );
     _load();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _poll?.cancel();
     _correction.dispose();
     super.dispose();
   }
 
+  int _readFailures = 0;
+
+  void _schedulePoll() {
+    _poll?.cancel();
+    _poll = Timer(widget.pollInterval ?? _pollDelay(_readFailures), _load);
+  }
+
   void _apply(Meal meal) {
     setState(() {
+      _readFailures = 0;
       _meal = meal;
       _items = List.of(meal.items);
       _edited = false;
@@ -1308,31 +1482,37 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       _error = null;
     });
     _poll?.cancel();
-    // Blijven ophalen zolang de analyse loopt, en nog even na het bevestigen voor "Onthouden".
-    if (meal.analysing) {
-      _poll = Timer(widget.pollInterval ?? const Duration(seconds: 3), _load);
-    }
+    if (meal.analysing) _schedulePoll();
   }
 
   Future<void> _load() async {
+    if (_busy || _edited) return;
+    _poll?.cancel();
+    final version = ++_version;
     try {
-      final meal = await widget.api.getMeal(widget.mealId);
-      if (mounted) _apply(meal);
+      final meal = await widget.api
+          .getMeal(widget.mealId)
+          .timeout(const Duration(seconds: 12));
+      if (mounted && version == _version && !_edited) _apply(meal);
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'Dit eetmoment kon niet worden geladen.');
-      }
+      if (!mounted || version != _version) return;
+      _readFailures++;
+      setState(() => _error = 'Dit eetmoment kon niet worden geladen.');
+      if (_meal?.analysing == true) _schedulePoll();
     }
   }
 
   Future<void> _run(Future<Meal> Function() action, String failure) async {
+    _poll?.cancel();
+    ++_version;
     setState(() => _busy = true);
     try {
-      final meal = await action();
+      final meal = await action().timeout(const Duration(seconds: 60));
       if (mounted) _apply(meal);
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
+      if (!_edited) _load();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(failure)));
@@ -1504,7 +1684,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                     const Center(child: CircularProgressIndicator()),
                     const SizedBox(height: 12),
                     Text(
-                      'Ik bekijk wat je eet. Dit duurt meestal een halve minuut; je mag dit scherm sluiten.',
+                      _error == null
+                          ? 'Ik bekijk wat je eet. Dit duurt meestal een halve minuut. Je mag dit scherm sluiten.'
+                          : 'Ik probeer de status opnieuw op te halen…',
                       textAlign: TextAlign.center,
                       style: muted,
                     ),

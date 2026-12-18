@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:notes_editor/notes_api.dart';
@@ -182,7 +185,7 @@ class ApiClient {
   /// antwoord wordt voorgelezen) gaat het extra veld `voice` mee, waarop de backend een kort
   /// spreektaal-antwoord geeft; de getypte route stuurt de vlag niet mee.
   /// Interval waarmee [assistantChat] de status van een lopende beurt ophaalt, en de maximale
-  /// totale wachttijd. Aanpasbaar zodat tests niet echt hoeven te wachten.
+  /// wachttijd op de voorgrond. Aanpasbaar zodat tests niet echt hoeven te wachten.
   Duration chatPollInterval = const Duration(seconds: 2);
   Duration chatMaxWait = const Duration(minutes: 15);
 
@@ -192,7 +195,7 @@ class ApiClient {
   /// (Cloudflare kapt na ~100 s af). Daarom start dit `POST /api/v1/assistant/chat/async`
   /// (direct een `jobId` terug) en haalt daarna elke [chatPollInterval] de status op via
   /// `GET /api/v1/assistant/chat/jobs/{jobId}` tot die klaar of mislukt is. Losse netwerkfouten
-  /// tijdens het wachten worden een paar keer genegeerd; de beurt loopt op de server gewoon door.
+  /// tijdens het wachten worden opnieuw geprobeerd; de beurt loopt op de server gewoon door.
   Future<AssistantChatReply> assistantChat({
     required String message,
     String? conversationId,
@@ -224,39 +227,66 @@ class ApiClient {
     final jobId =
         (jsonDecode(response.body) as Map<String, dynamic>)['jobId'] as String;
 
-    final deadline = DateTime.now().add(chatMaxWait);
-    var failedPolls = 0;
-    while (DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(chatPollInterval);
-      final http.Response poll;
-      try {
-        poll = await http.get(
-          Uri.parse('$baseUrl/api/v1/assistant/chat/jobs/$jobId'),
-          headers: authHeaders(),
-        );
-      } catch (_) {
-        // Tijdelijke netwerkfout (bv. tijdens een herstart van de tunnel): blijf proberen.
-        if (++failedPolls >= 20) rethrow;
-        continue;
-      }
-      if (poll.statusCode >= 500 && ++failedPolls < 20) continue;
-      await _throwOnError(poll);
-      failedPolls = 0;
-      final body = jsonDecode(poll.body) as Map<String, dynamic>;
-      switch (body['status']) {
-        case 'DONE':
-          return AssistantChatReply(
-            conversationId: body['conversationId'] as String,
-            title: body['title'] as String,
-            reply: body['reply'] as String,
-          );
-        case 'FAILED':
-          throw Exception(
-            (body['error'] as String?) ?? 'De assistent kon niet antwoorden.',
-          );
+    // Bij een vergrendelde telefoon loopt de beurt op de server door. Bewaar het
+    // job-id en tel alleen de tijd op de voorgrond mee voor de wachttijd.
+    final elapsed = Stopwatch();
+    Completer<void>? resume;
+    void onState(AppLifecycleState? state) {
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        elapsed.stop();
+        resume ??= Completer<void>();
+      } else {
+        elapsed.start();
+        resume?.complete();
+        resume = null;
       }
     }
-    throw Exception('De assistent deed er te lang over. Probeer het opnieuw.');
+
+    final listener = AppLifecycleListener(onStateChange: onState);
+    onState(WidgetsBinding.instance.lifecycleState);
+    try {
+      while (elapsed.elapsed < chatMaxWait) {
+        await Future<void>.delayed(chatPollInterval);
+        while (resume != null) {
+          await resume!.future;
+        }
+        final http.Response poll;
+        try {
+          poll = await http
+              .get(
+                Uri.parse('$baseUrl/api/v1/assistant/chat/jobs/$jobId'),
+                headers: authHeaders(),
+              )
+              .timeout(const Duration(seconds: 10));
+        } on http.ClientException {
+          continue;
+        } on TimeoutException {
+          continue;
+        }
+        if (poll.statusCode >= 500 || poll.statusCode == 408) continue;
+        await _throwOnError(poll);
+        final body = jsonDecode(poll.body) as Map<String, dynamic>;
+        switch (body['status']) {
+          case 'DONE':
+            return AssistantChatReply(
+              conversationId: body['conversationId'] as String,
+              title: body['title'] as String,
+              reply: body['reply'] as String,
+            );
+          case 'FAILED':
+            throw Exception(
+              (body['error'] as String?) ?? 'De assistent kon niet antwoorden.',
+            );
+        }
+      }
+      throw Exception(
+        'Het antwoord kon nog niet worden opgehaald. Kijk later in je gesprekken.',
+      );
+    } finally {
+      listener.dispose();
+    }
   }
 
   /// Lijst van gesprekken (`GET /api/v1/assistant/conversations`), meest recent eerst.

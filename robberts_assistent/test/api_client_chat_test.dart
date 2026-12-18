@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:robberts_assistent/api_client.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   http.Response json(Object body, [int status = 200]) => http.Response(
     jsonEncode(body),
     status,
@@ -16,6 +18,41 @@ void main() {
     ..token = 'tok'
     ..chatPollInterval = const Duration(milliseconds: 5)
     ..chatMaxWait = const Duration(seconds: 5);
+
+  testWidgets('Bij ontgrendelen dezelfde beurt hervatten', (tester) async {
+    var posts = 0;
+    var polls = 0;
+    final mock = MockClient((request) async {
+      if (request.method == 'POST') {
+        posts++;
+        return json({'jobId': 'j1'}, 202);
+      }
+      polls++;
+      return json({
+        'status': 'DONE',
+        'conversationId': 'c1',
+        'title': 'T',
+        'reply': 'Klaar',
+      });
+    });
+    final result = http.runWithClient(
+      () => newClient().assistantChat(message: 'hallo'),
+      () => mock,
+    );
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 20));
+    expect(polls, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(posts, 1);
+    expect(polls, 1);
+    expect((await result).reply, 'Klaar');
+  });
 
   test('start een async beurt en pollt tot het antwoord er is', () async {
     final calls = <String>[];
@@ -64,29 +101,26 @@ void main() {
     );
   });
 
-  test(
-    'een kortstondige netwerkfout tijdens het wachten wordt overleefd',
-    () async {
-      var polls = 0;
-      final mock = MockClient((request) async {
-        if (request.method == 'POST') return json({'jobId': 'j1'}, 202);
-        polls++;
-        if (polls == 1) throw http.ClientException('verbinding weg');
-        return json({
-          'jobId': 'j1',
-          'status': 'DONE',
-          'conversationId': 'c1',
-          'title': 'T',
-          'reply': 'Klaar',
-        });
+  test('een reeks netwerkfouten tijdens het wachten wordt overleefd', () async {
+    var polls = 0;
+    final mock = MockClient((request) async {
+      if (request.method == 'POST') return json({'jobId': 'j1'}, 202);
+      polls++;
+      if (polls <= 21) throw http.ClientException('verbinding weg');
+      return json({
+        'jobId': 'j1',
+        'status': 'DONE',
+        'conversationId': 'c1',
+        'title': 'T',
+        'reply': 'Klaar',
       });
+    });
 
-      final reply = await http.runWithClient(
-        () => newClient().assistantChat(message: 'hallo'),
-        () => mock,
-      );
+    final reply = await http.runWithClient(
+      () => newClient().assistantChat(message: 'hallo'),
+      () => mock,
+    );
 
-      expect(reply.reply, 'Klaar');
-    },
-  );
+    expect(reply.reply, 'Klaar');
+  });
 }

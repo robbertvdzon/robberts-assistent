@@ -25,12 +25,13 @@ const _sausage = MealItem(
 
 Meal _meal({
   String status = 'VOORSTEL',
+  int hour = 18,
   List<MealItem> items = const [_potatoes, _sausage],
   String learned = '',
   List<String> photoIds = const [],
 }) => Meal(
   id: 'm1',
-  eatenAt: DateTime(2026, 11, 17, 18, 42),
+  eatenAt: DateTime(2026, 11, 17, hour, 42),
   title: 'Avondeten',
   photoIds: photoIds,
   note: '',
@@ -46,6 +47,8 @@ class _FakeApiClient extends ApiClient {
   bool confirmCalled = false;
   String? correction;
   String? createdNote;
+  DateTime? createdAt;
+  bool failRead = false;
 
   @override
   Future<Uint8List> fetchMealPhoto(String id) async => base64Decode(
@@ -53,18 +56,21 @@ class _FakeApiClient extends ApiClient {
   );
 
   @override
-  Future<NutritionDay> getNutritionDay(DateTime date) async => NutritionDay(
-    totals: NutritionTotals(
-      kcal: meal.kcal,
-      proteinG: 16,
-      fiberG: 3.6,
-      vegetableG: 0,
-    ),
-    meals: [meal],
-  );
+  Future<NutritionDay> getNutritionDay(DateTime date) async => failRead
+      ? throw Exception('offline')
+      : NutritionDay(
+          totals: NutritionTotals(
+            kcal: meal.kcal,
+            proteinG: 16,
+            fiberG: 3.6,
+            vegetableG: 0,
+          ),
+          meals: [meal],
+        );
 
   @override
-  Future<Meal> getMeal(String id) async => meal;
+  Future<Meal> getMeal(String id) async =>
+      failRead ? throw Exception('offline') : meal;
 
   @override
   Future<Meal> setMealEaten(String id, int percent) async => meal = Meal(
@@ -147,6 +153,7 @@ class _FakeApiClient extends ApiClient {
     DateTime? eatenAt,
   }) async {
     createdNote = note;
+    createdAt = eatenAt;
     return meal;
   }
 }
@@ -157,6 +164,69 @@ Future<void> _pump(WidgetTester tester, Widget screen) async {
 }
 
 void main() {
+  for (final (note, hour) in [
+    ('Yoghurt met havermout', 8),
+    ('4 sneetjes brood met kaas', 12),
+    ('2 bolletjes brood met kaas', 12),
+  ]) {
+    testWidgets('Snel invullen op de vorige dag: $note', (tester) async {
+      final api = _FakeApiClient();
+      await _pump(tester, FoodScreen(api: api));
+      await tester.tap(find.byTooltip('Vorige dag'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ontbijt of lunch snel invullen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(note));
+      await tester.pumpAndSettle();
+      expect(api.createdNote, note);
+      expect(
+        api.createdAt,
+        DateUtils.addDaysToDate(DateTime.now(), -1).copyWith(hour: hour),
+      );
+    });
+  }
+
+  testWidgets('Bestaande lunch aanpassen zonder tweede eetmoment', (
+    tester,
+  ) async {
+    final api = _FakeApiClient()..meal = _meal(hour: 13);
+    await _pump(tester, FoodScreen(api: api));
+    await tester.tap(find.text('Ontbijt of lunch snel invullen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 bolletjes brood met kaas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('— aanpassen'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.correction, contains('2 bolletjes brood met kaas'));
+    expect(api.createdNote, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final detail in [true, false]) {
+    testWidgets('Analyse herstelt na netwerkfout (detail $detail)', (
+      tester,
+    ) async {
+      final api = _FakeApiClient()..meal = _meal(status: 'ANALYSEREN');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: detail
+              ? MealDetailScreen(api: api, mealId: 'm1')
+              : FoodScreen(api: api),
+        ),
+      );
+      await tester.pump();
+      api.failRead = true;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      api.failRead = false;
+      api.meal = _meal();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Gekookte aardappelen'), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'handmatige Garmin-sync ververst de dag en blokkeert dubbel starten',
     (tester) async {
@@ -394,7 +464,15 @@ void main() {
 
       expect(api.correction, 'het was een hele vegaworst');
       expect(find.textContaining('Ik bekijk wat je eet'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox()); // ruimt de poll-timer op
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      api.meal = _meal();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Gekookte aardappelen'), findsOneWidget);
     },
   );
 
